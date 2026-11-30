@@ -1,0 +1,10 @@
+---
+import NavidadApp from "../../components/navidad/navidad-app.astro";
+
+export const prerender = false;
+
+// The page itself is public; everything it shows comes from the API, which checks the organizer key.
+Astro.response.headers.set("Cache-Control", "no-store");
+---
+
+<NavidadApp mode="admin" />

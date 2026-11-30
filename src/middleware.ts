@@ -48,6 +48,8 @@ function shouldTrack(request: Request, url: URL) {
 
   const path = url.pathname;
   if (path.startsWith("/api/") || path.startsWith("/_")) return false;
+  // /navidad/<token> are private family links; their visits are kept in navidad_participants instead.
+  if (path === "/navidad" || path.startsWith("/navidad/")) return false;
 
   const purpose = `${request.headers.get("purpose") ?? ""} ${request.headers.get("sec-purpose") ?? ""}`;
   if (purpose.toLowerCase().includes("prefetch")) return false;

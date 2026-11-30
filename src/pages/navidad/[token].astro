@@ -1,0 +1,37 @@
+---
+import NavidadApp from "../../components/navidad/navidad-app.astro";
+import NavidadMessage from "../../components/navidad/navidad-message.astro";
+import { findByToken, recordVisit } from "../../utils/navidad";
+
+export const prerender = false;
+
+// Every family member enters with their own link; this is how we know who is looking.
+const token = Astro.params.token ?? "";
+let person = null;
+let failed = false;
+try {
+  person = await findByToken(token);
+  if (person) await recordVisit(person);
+} catch (err) {
+  failed = true;
+  console.error("[navidad] page:", err instanceof Error ? err.message : err);
+}
+
+Astro.response.headers.set("Cache-Control", "no-store");
+Astro.response.headers.set("Referrer-Policy", "no-referrer");
+if (!person) Astro.response.status = failed ? 500 : 404;
+---
+
+{
+  person ? (
+    <NavidadApp mode="person" name={person.name} token={person.token} />
+  ) : (
+    <NavidadMessage
+      text={
+        failed
+          ? "No se pudo cargar en este momento. Inténtalo de nuevo en un ratito."
+          : "Este enlace no es válido. Pídele a Carlos tu enlace personal."
+      }
+    />
+  )
+}
