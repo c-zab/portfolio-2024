@@ -84,7 +84,7 @@ async function fetchState(): Promise<State | null> {
     const res = await fetch(url, { cache: "no-store", headers: isAdmin ? { "x-navidad-key": adminKey } : {} });
     if (res.status === 401) {
       if (isAdmin) showLogin(Boolean(adminKey));
-      else showError("Este enlace no es válido. Pídele a Carlos tu enlace personal.");
+      else showError("Este enlace no es válido. Escríbele a los organizadores del intercambio de regalos 2026.");
       return null;
     }
     if (!res.ok) throw new Error(String(res.status));
