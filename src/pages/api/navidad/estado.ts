@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { buildState, findByToken, isAdminKey, json } from "../../../utils/navidad";
+import { adminKeyConfigured, buildState, findByToken, isAdminKey, json } from "../../../utils/navidad";
 
 export const prerender = false;
 
@@ -8,7 +8,9 @@ export const prerender = false;
  * Needs a personal token (?t=) or the admin key (x-navidad-key header).
  */
 export const GET: APIRoute = async ({ request, url }) => {
-  const admin = isAdminKey(request.headers.get("x-navidad-key"));
+  const sentKey = request.headers.get("x-navidad-key");
+  if (sentKey && !adminKeyConfigured()) return json({ ok: false, error: "admin_key_missing" }, 503);
+  const admin = isAdminKey(sentKey);
   const token = url.searchParams.get("t") ?? "";
 
   try {

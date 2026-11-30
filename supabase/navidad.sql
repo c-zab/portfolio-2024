@@ -1,6 +1,6 @@
 -- Intercambio de regalos · Familia Zabaleta · Navidad 2026 (/navidad).
 -- Run once in the portfolio project SQL Editor (https://supabase.com/dashboard/project/upoemmwpwqxhqfpzqmkn).
--- Safe to re-run: tables, functions and the 34 participants are created only if missing.
+-- Safe to re-run: tables and functions are created only if missing. Participants are added separately (see the end).
 --
 -- The Data API cannot read or write these tables: RLS is on, there are no policies,
 -- and anon/authenticated have no grants. The server reads and writes with the service role.
@@ -155,17 +155,13 @@ grant execute on function public.navidad_reveal_next() to service_role;
 grant execute on function public.navidad_reset() to service_role;
 
 -- ---------------------------------------------------------------------------
--- The 34 participants. house = the family number (same number = same house).
+-- Participants: add them yourself, they are not kept in this repo.
+-- house = the family number (same number = same house = they never give to each other).
+-- Example with made-up names:
+--
+--   insert into public.navidad_participants (name, house) values
+--     ('Ana', 1), ('Beto', 1),
+--     ('Carla', 2), ('Dani', 2), ('Elena', 2),
+--     ('Fede', 3)
+--   on conflict (name) do nothing;
 -- ---------------------------------------------------------------------------
-insert into public.navidad_participants (name, house) values
-  ('Mami Nelly', 1), ('Ivan', 1),
-  ('Juan Carlos', 3), ('Moises', 3), ('Adrian', 3), ('Indira', 3),
-  ('Diego', 3), ('Dylan', 3), ('Thiago', 3), ('Megan', 3),
-  ('Yamil', 4), ('Estephani', 4), ('Yamile', 4), ('Vlady', 4), ('Mirian', 4), ('Luz', 4),
-  ('Luis', 5), ('Faride', 5), ('Paula', 5), ('Lucía', 5), ('Luisito', 5), ('Marina', 5), ('Wara', 5),
-  ('Irvin', 6), ('Alondra', 6), ('Daniel', 6), ('Fabiola', 6), ('Rafael', 6), ('Danik', 6),
-  ('Oscar', 7), ('Giovana', 7),
-  ('Alexandra', 8),
-  ('Xavier', 9),
-  ('Sebastian', 10)
-on conflict (name) do nothing;

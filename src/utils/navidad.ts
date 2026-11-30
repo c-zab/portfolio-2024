@@ -11,8 +11,8 @@ import { supabaseAdmin } from "../db/supabase-admin";
  *   - the pairs already revealed at the party (revealed_count).
  */
 
-/** Who opens the party reveal. The draw is rotated so this person is position 1. */
-const FIRST_GIVER = "Mami Nelly";
+/** Optional: who opens the party reveal (NAVIDAD_FIRST_GIVER, a participant name). Otherwise a random start. */
+const FIRST_GIVER = import.meta.env.NAVIDAD_FIRST_GIVER?.trim() ?? "";
 
 const TOKEN_RE = /^[0-9a-f]{12}$/;
 const WISHLIST_MAX = 600;
@@ -75,9 +75,17 @@ export function isAdminKey(key: string | null | undefined) {
   return sameSecret(key, import.meta.env.NAVIDAD_ADMIN_KEY);
 }
 
-/** Owner-only key (Carlos): the only one that can delete the draw. Not shared with the host. */
+/** Owner-only key: the only one that can delete the draw. Not shared with the host. */
 export function isOwnerKey(key: string | null | undefined) {
   return sameSecret(key, import.meta.env.NAVIDAD_OWNER_KEY);
+}
+
+/** Lets the admin page say "this key is not set up in Vercel" instead of "wrong key". */
+export function adminKeyConfigured() {
+  return Boolean(import.meta.env.NAVIDAD_ADMIN_KEY);
+}
+export function ownerKeyConfigured() {
+  return Boolean(import.meta.env.NAVIDAD_OWNER_KEY);
 }
 
 export function cleanWishlist(value: unknown) {
@@ -168,7 +176,7 @@ function drawChain(people: Participant[]) {
     if (!ok) continue;
     const start = Math.max(
       0,
-      order.findIndex((p) => p.name === FIRST_GIVER)
+      order.findIndex((p) => FIRST_GIVER && p.name === FIRST_GIVER)
     );
     return [...order.slice(start), ...order.slice(0, start)];
   }
