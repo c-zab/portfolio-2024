@@ -9,6 +9,10 @@ interface ImportMetaEnv {
   readonly CONTACT_EMAIL?: string;
   readonly RESEND_API_KEY?: string;
   readonly CONTACT_FROM?: string;
+  /** Organizer key for /navidad/admin (draw and party reveal). Owner and host. Server-only. */
+  readonly NAVIDAD_ADMIN_KEY?: string;
+  /** Owner-only key for /navidad: the only one that can delete the draw. Server-only. */
+  readonly NAVIDAD_OWNER_KEY?: string;
 }
 
 interface ImportMeta {

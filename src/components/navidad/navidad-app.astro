@@ -1,0 +1,1520 @@
+---
+/**
+ * Intercambio de regalos · Familia Zabaleta 2026.
+ * Standalone page (own <html>, own styles): it does not use the site Layout on purpose.
+ *   mode="person" → /navidad/<token>, one per family member
+ *   mode="admin"  → /navidad/admin, organizer (key checked by the API)
+ */
+interface Props {
+  mode: "person" | "admin";
+  name?: string;
+  token?: string;
+}
+
+const { mode, name = "", token = "" } = Astro.props;
+const isAdmin = mode === "admin";
+const title = "Intercambio de regalos · Familia Zabaleta 2026";
+const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026.";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0d3b2e" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;700;900&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-mode={mode} data-token={token}>
+    <canvas id="snow" aria-hidden="true"></canvas>
+    <div class="wrap">
+      <header>
+        <h1>Familia Zabaleta</h1>
+        <p class="sub">🎄 Intercambio de regalos · Navidad 2026 🎄</p>
+        <div class="countdown" id="countdown" aria-label="Cuenta regresiva para el intercambio"></div>
+        {
+          !isAdmin && (
+            <p class="hello">
+              ¡Hola, <b>{name}</b>!
+            </p>
+          )
+        }
+      </header>
+
+      {
+        isAdmin && (
+          <form class="panel login" id="login" hidden>
+            <label for="keyInput">Clave de organizador</label>
+            <input id="keyInput" type="password" autocomplete="current-password" required />
+            <button class="btn draw" type="submit">
+              Entrar
+            </button>
+            <p class="error" id="loginError" hidden>
+              Clave incorrecta
+            </p>
+          </form>
+        )
+      }
+
+      <p class="notice" id="loadError" hidden>No se pudo cargar. Revisa tu internet; lo intentamos de nuevo solos.</p>
+
+      <div id="app" hidden>
+        <nav class="tabs" aria-label="Secciones">
+          <button type="button" data-tab="s1">El sorteo</button>
+          {
+            !isAdmin && (
+              <button type="button" data-tab="s2">
+                Mi regalo
+              </button>
+            )
+          }
+          <button type="button" data-tab="s3">La fiesta</button>
+          {
+            isAdmin && (
+              <button type="button" data-tab="s4">
+                Enlaces
+              </button>
+            )
+          }
+        </nav>
+
+        <!-- 1 · El sorteo en vivo -->
+        <section class="screen" id="s1">
+          <div class="stage">
+            <div class="panel">
+              <h2>Los participantes 🎄</h2>
+              <p class="hint">Nadie le regala a alguien que vive en su misma casa.</p>
+              <div class="people roster" id="roster"></div>
+            </div>
+            <div class="drum-col">
+              <div class="panel drum">
+                <div>
+                  <div class="globe" id="globe"></div>
+                  <div class="globe-base"></div>
+                </div>
+                {
+                  isAdmin ? (
+                    <button class="btn draw" type="button" id="drawBtn">
+                      Clic aquí para sortear
+                    </button>
+                  ) : (
+                    <p class="waiting" id="drawWaiting">
+                      Esperando el sorteo…
+                    </p>
+                  )
+                }
+                {
+                  !isAdmin && (
+                    <button class="btn gold" type="button" id="goGift" hidden>
+                      Abrir mi regalo
+                    </button>
+                  )
+                }
+                {
+                  isAdmin && (
+                    <button class="btn ghost" type="button" id="resetDrawBtn" hidden>
+                      Borrar sorteo y empezar de nuevo
+                    </button>
+                  )
+                }
+                <div class="meter">
+                  <div class="meter-row"><span>Regalos asignados</span><span id="assignedTxt">0</span></div>
+                  <div class="bar"><div id="assignedBar"></div></div>
+                </div>
+                <div class="meter">
+                  <div class="meter-row"><span>Ya abrieron su regalo</span><span id="openedTxt">0</span></div>
+                  <div class="bar green"><div id="openedBar"></div></div>
+                </div>
+              </div>
+              <div class="panel">
+                <h2>En vivo</h2>
+                <ul class="feed" id="feed"></ul>
+              </div>
+            </div>
+          </div>
+          <p class="secret-note">
+            Todos ven el sorteo, pero <b>nadie ve quién le toca a quién</b>. Cada uno lo descubre en su propio enlace.
+          </p>
+        </section>
+
+        <!-- 2 · Mi regalo (solo en el enlace personal) -->
+        {
+          !isAdmin && (
+            <section class="screen" id="s2">
+              <div class="personal">
+                <p class="notice" id="notDrawn">
+                  Todavía no se hizo el sorteo. Cuando se haga, aquí vas a descubrir a quién le regalas.
+                </p>
+                <div class="giftbox" id="giftbox" role="button" tabindex="0" aria-label="Abrir regalo" hidden>
+                  <div class="lid">
+                    <span class="bow">🎀</span>
+                  </div>
+                  <div class="box" />
+                </div>
+                <p class="tap" id="tapTxt" hidden>
+                  Toca el regalo para descubrir a quién le regalas
+                </p>
+
+                <div class="reveal" id="reveal">
+                  <div class="reveal-main">
+                    <div class="label">Te toca regalarle a</div>
+                    <div class="name" id="toName" />
+                    <div class="facts">
+                      <span class="chip">Hasta Bs 30</span>
+                      <span class="chip">¡Que no se entere!</span>
+                    </div>
+                  </div>
+                  <div class="reveal-side">
+                    <div class="wish">
+                      <h3>Su carta a Papá Noel</h3>
+                      <ul id="toWishes" />
+                      <p class="muted" id="toWishesEmpty" hidden>
+                        Todavía no escribió su carta. Vuelve a mirar más tarde.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <form class="mywish" id="myWishForm">
+                  <h3>Tu carta a Papá Noel</h3>
+                  <textarea
+                    id="myWish"
+                    maxlength="600"
+                    placeholder="Escribe 3 cosas que te gustaría recibir (talla, colores, gustos…)"
+                  />
+                  <div class="mywish-row">
+                    <span class="muted" id="myWishStatus" />
+                    <button class="btn small" type="submit">
+                      Guardar mi carta
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </section>
+          )
+        }
+
+        <!-- 3 · La fiesta: la gran revelación -->
+        <section class="screen" id="s3">
+          <div class="party-grid">
+            <div class="panel party">
+              <div class="party-head">
+                <h2 class="party-title">La gran revelación</h2>
+                <div class="party-top">
+                  <span class="pill">🎁 Revelados <b id="revCount">0</b></span>
+                  <button
+                    class="pill icon"
+                    type="button"
+                    id="soundBtn"
+                    aria-pressed="true"
+                    aria-label="Sonido activado"
+                    title="Sonido">🔊</button
+                  >
+                </div>
+              </div>
+              <p class="notice" id="partyNote" hidden></p>
+              <div class="party-stage">
+                <div class="duel" id="duel">
+                  <div class="card giver">
+                    <small>De</small>
+                    <div class="pname" id="giverName">…</div>
+                  </div>
+                  <div class="duel-arrow">➜</div>
+                  <div class="card mystery" id="mystery" aria-live="polite">
+                    <small>Para</small>
+                    <div class="pname" id="slot">?</div>
+                  </div>
+                </div>
+                {
+                  isAdmin && (
+                    <button class="btn draw" type="button" id="revealBtn">
+                      Clic aquí para sortear
+                    </button>
+                  )
+                }
+                {isAdmin && <button class="btn gold" type="button" id="nextBtn" hidden />}
+              </div>
+            </div>
+
+            <aside class="panel results">
+              <div class="results-head">
+                <h3>Resultados</h3>
+              </div>
+              <p class="empty" id="tagsEmpty">Aquí aparecen los regalos revelados 🎁</p>
+              <div class="gtags" id="gtags"></div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- 4 · Enlaces personales (solo admin) -->
+        {
+          isAdmin && (
+            <section class="screen" id="s4">
+              <div class="panel links">
+                <h2>Enlaces personales</h2>
+                <p class="hint">
+                  Manda a cada uno su enlace por WhatsApp. Con él entran, ven el sorteo en vivo y descubren a quién le
+                  regalan.
+                </p>
+                <div class="links-table" id="linksTable" />
+                <div class="danger">
+                  <p class="hint">
+                    Solo el dueño puede borrar el sorteo, con su propia clave. Se borra quién le regala a quién y la
+                    revelación; los enlaces y las cartas se quedan.
+                  </p>
+                  <button class="btn ghost" type="button" id="resetBtn">
+                    Borrar sorteo y empezar de nuevo
+                  </button>
+                </div>
+              </div>
+            </section>
+          )
+        }
+        {
+          isAdmin && (
+            <dialog class="owner-dialog" id="ownerDialog">
+              <form method="dialog" id="ownerForm">
+                <h3>Borrar el sorteo</h3>
+                <p>
+                  Solo el dueño puede hacerlo. Se borra quién le regala a quién y la revelación. Los enlaces y las
+                  cartas se quedan.
+                </p>
+                <label for="ownerKey">Clave de dueño</label>
+                <input id="ownerKey" type="password" autocomplete="off" />
+                <p class="error" id="ownerError" hidden>
+                  Clave de dueño incorrecta
+                </p>
+                <div class="owner-row">
+                  <button class="btn ghost" type="button" id="ownerCancel">
+                    Cancelar
+                  </button>
+                  <button class="btn" type="submit">
+                    Borrar y empezar de nuevo
+                  </button>
+                </div>
+              </form>
+            </dialog>
+          )
+        }
+      </div>
+    </div>
+
+    <script>
+      import { start } from "./navidad-client";
+      start();
+    </script>
+
+    <style is:global>
+      :root {
+        --pine: #0d3b2e;
+        --red: #c8102e;
+        --red-2: #e63946;
+        --gold: #f2c14e;
+        --cream: #fff8ec;
+        --ink: #1d2a24;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+      }
+      body {
+        font-family: "Nunito", system-ui, sans-serif;
+        color: var(--cream);
+        background: radial-gradient(1200px 600px at 50% -10%, #1b6b52 0%, var(--pine) 55%, #08261d 100%) fixed;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #snow {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 0;
+      }
+      /* The page is exactly one screen tall; "La fiesta" fills whatever is left under the header. */
+      .wrap {
+        position: relative;
+        z-index: 1;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 20px 18px 20px;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+      }
+      #app {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+      #s3.on {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      header {
+        text-align: center;
+        margin-bottom: 14px;
+      }
+      h1 {
+        font-family: "Mountains of Christmas", cursive;
+        font-size: clamp(40px, 7vw, 72px);
+        margin: 0;
+        line-height: 1;
+        color: var(--gold);
+        text-shadow:
+          0 3px 0 #8a5a00,
+          0 8px 24px rgba(0, 0, 0, 0.4);
+      }
+      .sub {
+        margin: 8px 0 0;
+        font-size: 18px;
+        opacity: 0.9;
+      }
+      .hello {
+        margin: 14px 0 0;
+        font-size: 20px;
+      }
+      .hello b {
+        color: var(--gold);
+      }
+      .countdown {
+        display: flex;
+        gap: 26px;
+        justify-content: center;
+        margin-top: 14px;
+      }
+      .countdown div {
+        min-width: 54px;
+        text-align: center;
+      }
+      .countdown b {
+        display: block;
+        font-size: 34px;
+        font-weight: 900;
+        line-height: 1.1;
+        color: var(--gold);
+      }
+      .countdown small {
+        color: var(--cream);
+        opacity: 0.75;
+        font-weight: 700;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.25);
+        padding: 6px;
+        border-radius: 14px;
+        width: fit-content;
+        margin: 0 auto 16px;
+      }
+      .tabs button {
+        font: inherit;
+        font-weight: 700;
+        cursor: pointer;
+        border: 0;
+        border-radius: 10px;
+        padding: 9px 16px;
+        background: transparent;
+        color: var(--cream);
+      }
+      .tabs button.on {
+        background: var(--gold);
+        color: var(--ink);
+      }
+      .tabs button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      .screen {
+        display: none;
+      }
+      .screen.on {
+        display: block;
+        animation: fade 0.4s ease;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      .panel {
+        background: rgba(255, 248, 236, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 20px;
+        padding: 16px;
+        backdrop-filter: blur(3px);
+      }
+      .panel h2 {
+        margin: 0 0 4px;
+        font-size: 20px;
+      }
+      .panel .hint {
+        margin: 0 0 12px;
+        opacity: 0.75;
+        font-size: 14px;
+      }
+      .notice {
+        text-align: center;
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-weight: 700;
+        margin: 0 auto 14px;
+        max-width: 560px;
+      }
+      .muted {
+        opacity: 0.7;
+        font-size: 14px;
+      }
+
+      .btn {
+        font: inherit;
+        font-weight: 900;
+        font-size: 18px;
+        cursor: pointer;
+        border: 0;
+        background: var(--red);
+        color: #fff;
+        padding: 14px 26px;
+        border-radius: 14px;
+        box-shadow: 0 5px 0 #7d0a1c;
+        transition: transform 0.1s;
+      }
+      .btn:active {
+        transform: translateY(3px);
+        box-shadow: 0 2px 0 #7d0a1c;
+      }
+      .btn[disabled] {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .btn.gold {
+        background: var(--gold);
+        color: var(--ink);
+        box-shadow: 0 5px 0 #a87a14;
+      }
+      .btn.draw {
+        background: var(--cream);
+        color: var(--red);
+        box-shadow: 0 5px 0 #c9b48a;
+      }
+      .btn.draw:active {
+        box-shadow: 0 2px 0 #c9b48a;
+      }
+      .btn.small {
+        font-size: 15px;
+        padding: 10px 18px;
+      }
+      .btn.ghost {
+        background: transparent;
+        color: var(--cream);
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        box-shadow: none;
+        font-size: 15px;
+        padding: 10px 18px;
+      }
+
+      /* Login (admin) */
+      .login {
+        max-width: 380px;
+        margin: 10px auto;
+        display: grid;
+        gap: 10px;
+        text-align: center;
+      }
+      .login label {
+        font-weight: 700;
+      }
+      .login input {
+        font: inherit;
+        border-radius: 12px;
+        border: 0;
+        padding: 12px;
+        text-align: center;
+      }
+      .error {
+        color: #ffb3b3;
+        font-weight: 700;
+        margin: 0;
+      }
+
+      /* 1 · El sorteo */
+      .stage {
+        display: grid;
+        grid-template-columns: 1fr 300px;
+        gap: 18px;
+      }
+      @media (max-width: 820px) {
+        .stage {
+          grid-template-columns: 1fr;
+        }
+      }
+      .people {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .person {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--cream);
+        color: var(--ink);
+        border-radius: 999px;
+        padding: 5px 10px 5px 5px;
+        font-weight: 700;
+        font-size: 14px;
+        transition:
+          transform 0.25s,
+          box-shadow 0.25s;
+      }
+      .person .ball {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--c);
+        box-shadow:
+          inset -3px -3px 0 rgba(0, 0, 0, 0.2),
+          inset 2px 2px 0 rgba(255, 255, 255, 0.35);
+        display: grid;
+        place-items: center;
+        font-size: 12px;
+      }
+      .person.picking {
+        transform: scale(1.15);
+        box-shadow:
+          0 0 0 4px var(--gold),
+          0 0 24px var(--gold);
+        z-index: 2;
+      }
+      .person.done .ball::after {
+        content: "🎁";
+      }
+      .person.opened {
+        outline: 2px solid #7bd389;
+      }
+      .person.me {
+        box-shadow: 0 0 0 3px var(--gold);
+      }
+
+      .drum-col {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .drum {
+        display: grid;
+        place-items: center;
+        text-align: center;
+        gap: 10px;
+      }
+      .globe {
+        width: 170px;
+        height: 170px;
+        border-radius: 50%;
+        position: relative;
+        background: radial-gradient(
+          circle at 35% 30%,
+          rgba(255, 255, 255, 0.55),
+          rgba(255, 255, 255, 0.08) 45%,
+          rgba(255, 255, 255, 0.02) 70%
+        );
+        border: 3px solid rgba(255, 255, 255, 0.4);
+        overflow: hidden;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+      }
+      .globe .tag {
+        position: absolute;
+        font-size: 26px;
+      }
+      .globe.spin .tag {
+        animation: tumble 0.6s linear infinite;
+      }
+      @keyframes tumble {
+        0% {
+          transform: translate(0, 0) rotate(0);
+        }
+        25% {
+          transform: translate(30px, -25px) rotate(90deg);
+        }
+        50% {
+          transform: translate(-10px, 30px) rotate(180deg);
+        }
+        75% {
+          transform: translate(-30px, -10px) rotate(270deg);
+        }
+        100% {
+          transform: translate(0, 0) rotate(360deg);
+        }
+      }
+      .globe-base {
+        width: 120px;
+        height: 22px;
+        margin: -14px auto 0;
+        border-radius: 0 0 14px 14px;
+        background: linear-gradient(#8a5a00, #5c3b00);
+        position: relative;
+        z-index: -1;
+      }
+      .waiting {
+        margin: 4px 0;
+        font-weight: 700;
+        opacity: 0.85;
+      }
+      .meter {
+        width: 100%;
+      }
+      .meter-row {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 700;
+        font-size: 14px;
+        margin-bottom: 6px;
+      }
+      .bar {
+        height: 14px;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.3);
+        overflow: hidden;
+      }
+      .bar > div {
+        height: 100%;
+        width: 0;
+        border-radius: 999px;
+        transition: width 0.3s;
+        background: repeating-linear-gradient(45deg, var(--red) 0 10px, #fff 10px 20px);
+      }
+      .bar.green > div {
+        background: repeating-linear-gradient(45deg, #2a9d5c 0 10px, #fff 10px 20px);
+      }
+      .feed {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        max-height: 230px;
+        overflow: auto;
+        font-size: 14px;
+      }
+      .feed li {
+        padding: 6px 0;
+        border-bottom: 1px dashed rgba(255, 255, 255, 0.15);
+        animation: fade 0.3s;
+      }
+      .feed li:first-child {
+        font-weight: 700;
+        color: var(--gold);
+      }
+      .secret-note {
+        margin-top: 14px;
+        text-align: center;
+        font-size: 14px;
+        opacity: 0.85;
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 12px;
+        padding: 10px;
+      }
+
+      /* 2 · Mi regalo */
+      .personal {
+        max-width: 820px;
+        margin: 0 auto;
+        text-align: center;
+      }
+      .giftbox {
+        position: relative;
+        width: 220px;
+        height: 210px;
+        margin: 24px auto 6px;
+        cursor: pointer;
+      }
+      .box {
+        position: absolute;
+        bottom: 0;
+        left: 15px;
+        width: 190px;
+        height: 140px;
+        background: var(--red);
+        border-radius: 8px;
+        box-shadow:
+          inset -12px 0 0 rgba(0, 0, 0, 0.12),
+          0 14px 30px rgba(0, 0, 0, 0.4);
+      }
+      .box::before {
+        content: "";
+        position: absolute;
+        left: 82px;
+        top: 0;
+        bottom: 0;
+        width: 26px;
+        background: var(--gold);
+      }
+      .lid {
+        position: absolute;
+        top: 40px;
+        left: 5px;
+        width: 210px;
+        height: 44px;
+        z-index: 2;
+        background: var(--red-2);
+        border-radius: 8px;
+        transition:
+          transform 0.8s cubic-bezier(0.3, 1.6, 0.5, 1),
+          opacity 0.8s;
+        box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+      }
+      .lid::before {
+        content: "";
+        position: absolute;
+        left: 92px;
+        top: 0;
+        bottom: 0;
+        width: 26px;
+        background: var(--gold);
+      }
+      .bow {
+        position: absolute;
+        top: -34px;
+        left: 77px;
+        font-size: 48px;
+      }
+      .giftbox:not(.open) {
+        animation: wiggle 2.2s ease-in-out infinite;
+      }
+      @keyframes wiggle {
+        0%,
+        80%,
+        100% {
+          transform: rotate(0);
+        }
+        85% {
+          transform: rotate(-4deg);
+        }
+        90% {
+          transform: rotate(4deg);
+        }
+        95% {
+          transform: rotate(-2deg);
+        }
+      }
+      .giftbox.open .lid {
+        transform: translate(120px, -140px) rotate(35deg);
+        opacity: 0;
+      }
+      .tap {
+        font-weight: 700;
+        opacity: 0.85;
+      }
+      .reveal {
+        display: none;
+        background: var(--cream);
+        color: var(--ink);
+        border-radius: 22px;
+        box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+        animation: pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
+      }
+      @keyframes pop {
+        from {
+          transform: scale(0.6);
+          opacity: 0;
+        }
+        to {
+          transform: none;
+          opacity: 1;
+        }
+      }
+      .reveal.on {
+        display: grid;
+        grid-template-columns: 1fr 1.2fr;
+        gap: 20px;
+        align-items: center;
+        text-align: left;
+        padding: 22px;
+        margin-top: 6px;
+      }
+      .reveal-main {
+        text-align: center;
+      }
+      .reveal .label {
+        text-transform: uppercase;
+        font-size: 13px;
+        letter-spacing: 0.1em;
+        font-weight: 900;
+        color: var(--red);
+      }
+      .reveal .name {
+        font-family: "Mountains of Christmas", cursive;
+        font-size: 54px;
+        color: var(--pine);
+        line-height: 1.1;
+        margin: 4px 0;
+      }
+      .facts {
+        display: flex;
+        gap: 8px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .chip {
+        background: #f3ead8;
+        color: var(--ink);
+        padding: 8px 14px;
+        border-radius: 999px;
+        font-weight: 700;
+        font-size: 14px;
+      }
+      .wish {
+        text-align: left;
+        background: #fff;
+        border: 2px dashed #e9d9b8;
+        border-radius: 14px;
+        padding: 12px 14px;
+      }
+      .wish h3 {
+        margin: 0 0 6px;
+        font-size: 16px;
+      }
+      .wish ul {
+        margin: 0;
+        padding-left: 20px;
+      }
+      .wish .muted {
+        margin: 0;
+      }
+      .mywish {
+        text-align: left;
+        margin: 16px auto 0;
+        background: rgba(255, 248, 236, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 20px;
+        padding: 16px;
+      }
+      .mywish h3 {
+        margin: 0 0 8px;
+      }
+      .mywish textarea {
+        width: 100%;
+        min-height: 70px;
+        font: inherit;
+        color: var(--ink);
+        background: #fff;
+        border-radius: 12px;
+        border: 2px solid #e9d9b8;
+        padding: 10px;
+        resize: vertical;
+      }
+      .mywish-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-top: 10px;
+      }
+      @media (max-width: 700px) {
+        .reveal.on {
+          grid-template-columns: 1fr;
+          gap: 12px;
+          padding: 18px 16px;
+        }
+        .reveal .name {
+          font-size: 46px;
+        }
+      }
+
+      /* 3 · La fiesta */
+      .party-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(280px, 30%);
+        gap: 16px;
+        align-items: stretch;
+        flex: 1;
+        min-height: 380px;
+      }
+      /* Shorter laptop screens: a more compact header so "La fiesta" still fits without scrolling. */
+      @media (max-height: 820px) and (min-width: 821px) {
+        h1 {
+          font-size: 52px;
+        }
+        .sub {
+          margin-top: 4px;
+          font-size: 16px;
+        }
+        .countdown {
+          margin-top: 8px;
+        }
+        .countdown b {
+          font-size: 28px;
+        }
+        .hello {
+          margin-top: 8px;
+          font-size: 18px;
+        }
+        .tabs {
+          margin-bottom: 12px;
+        }
+        .tabs button {
+          padding: 7px 14px;
+        }
+        .party-stage {
+          padding-top: 12px;
+        }
+        .card {
+          min-height: 160px;
+        }
+      }
+      @media (max-width: 820px) {
+        .party-grid {
+          grid-template-columns: 1fr;
+          flex: none;
+          min-height: 0;
+        }
+      }
+      .party {
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      .party-head {
+        width: 100%;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .party-title {
+        margin: 0 !important;
+        font-family: "Mountains of Christmas", cursive;
+        font-size: 38px !important;
+        color: var(--gold);
+        line-height: 1;
+      }
+      .party-top {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 999px;
+        font: inherit;
+        font-weight: 700;
+        font-size: 15px;
+        color: var(--cream);
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+      }
+      .pill b {
+        color: var(--gold);
+      }
+      .pill.icon {
+        width: 40px;
+        padding: 0;
+        justify-content: center;
+        font-size: 17px;
+        cursor: pointer;
+      }
+      .pill.icon[aria-pressed="false"] {
+        opacity: 0.55;
+      }
+      .party #partyNote {
+        margin-top: 18px;
+      }
+      .duel {
+        display: flex;
+        gap: 18px;
+        justify-content: center;
+        align-items: center;
+        flex-wrap: wrap;
+        margin: 0 0 20px;
+      }
+      .party-stage {
+        flex: 1;
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 0 8px;
+      }
+      .duel-arrow {
+        font-size: 44px;
+        color: var(--gold);
+        font-weight: 900;
+      }
+      .card {
+        width: 270px;
+        min-height: 190px;
+        border-radius: 22px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        background: var(--cream);
+        color: var(--ink);
+        box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+      }
+      .card small {
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-weight: 900;
+        color: var(--red);
+      }
+      .pname {
+        font-family: "Mountains of Christmas", cursive;
+        font-size: 46px;
+        line-height: 1.05;
+        color: var(--pine);
+        min-height: 50px;
+      }
+      .mystery {
+        position: relative;
+        background:
+          linear-gradient(90deg, transparent 45%, var(--gold) 45% 55%, transparent 55%),
+          linear-gradient(0deg, transparent 45%, var(--gold) 45% 55%, transparent 55%), var(--red);
+        color: #fff;
+      }
+      .mystery small {
+        color: #fff;
+        background: var(--red);
+        padding: 0 8px;
+        border-radius: 6px;
+      }
+      .mystery .pname {
+        color: #fff;
+        background: var(--red);
+        padding: 0 14px;
+        border-radius: 12px;
+        font-size: 64px;
+      }
+      .mystery:not(.rolling):not(.revealed) {
+        animation: wiggle 2.2s ease-in-out infinite;
+      }
+      .mystery.rolling {
+        animation: shake 0.12s linear infinite;
+      }
+      .mystery.rolling .pname {
+        font-size: 40px;
+      }
+      @keyframes shake {
+        0% {
+          transform: translate(0, 0) rotate(0);
+        }
+        25% {
+          transform: translate(-3px, 1px) rotate(-2deg);
+        }
+        50% {
+          transform: translate(3px, -1px) rotate(2deg);
+        }
+        75% {
+          transform: translate(-2px, -1px) rotate(-1deg);
+        }
+        100% {
+          transform: translate(0, 0) rotate(0);
+        }
+      }
+      .mystery.revealed {
+        background: var(--cream);
+        color: var(--ink);
+        animation: pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
+        box-shadow:
+          0 0 0 5px var(--gold),
+          0 0 50px rgba(242, 193, 78, 0.7);
+      }
+      .mystery.revealed small {
+        color: var(--red);
+        background: none;
+      }
+      .mystery.revealed .pname {
+        color: var(--pine);
+        background: none;
+        font-size: 46px;
+      }
+
+      .results {
+        display: flex;
+        flex-direction: column;
+        contain: size;
+        min-height: 0;
+      }
+      @media (max-width: 820px) {
+        .results {
+          contain: none;
+          max-height: 520px;
+        }
+      }
+      .results-head h3 {
+        margin: 0;
+        font-family: "Mountains of Christmas", cursive;
+        font-size: 32px;
+        color: var(--gold);
+        line-height: 1;
+      }
+      .empty {
+        opacity: 0.65;
+        font-size: 15px;
+        margin: 14px 0 0;
+      }
+      .gtags {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 12px;
+        text-align: left;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: 8px 8px 10px 4px;
+        flex: 1;
+      }
+      .gtag-wrap {
+        transform: rotate(var(--r));
+        filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.35));
+        animation: pop 0.55s cubic-bezier(0.3, 1.6, 0.5, 1);
+      }
+      .gtag-wrap.latest {
+        filter: drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 16px rgba(242, 193, 78, 0.8));
+      }
+      .gtag {
+        position: relative;
+        background: var(--cream);
+        color: var(--ink);
+        padding: 10px 16px 10px 36px;
+        border-radius: 4px 12px 12px 4px;
+        clip-path: polygon(18px 0, 100% 0, 100% 100%, 18px 100%, 0 50%);
+        border-right: 8px solid var(--c);
+      }
+      .gtag::before {
+        content: "";
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        width: 9px;
+        height: 9px;
+        margin-top: -4.5px;
+        border-radius: 50%;
+        background: var(--pine);
+        box-shadow: 0 0 0 2px var(--gold);
+      }
+      .gtag .num {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        font-size: 11px;
+        font-weight: 900;
+        color: #b8a888;
+      }
+      .gtag .row {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+      }
+      .gtag small {
+        text-transform: uppercase;
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        font-weight: 900;
+        color: var(--red);
+        width: 34px;
+        flex: none;
+      }
+      .gtag .row span {
+        font-weight: 700;
+        font-size: 18px;
+      }
+      .gtag .row.to b {
+        font-family: "Mountains of Christmas", cursive;
+        font-size: 30px;
+        color: var(--pine);
+        line-height: 1.1;
+      }
+
+      /* 4 · Enlaces (admin) */
+      .links-table {
+        display: grid;
+        gap: 8px;
+      }
+      .link-row {
+        display: grid;
+        grid-template-columns: minmax(120px, 1fr) auto auto auto auto;
+        gap: 10px;
+        align-items: center;
+        background: rgba(0, 0, 0, 0.18);
+        border-radius: 12px;
+        padding: 8px 12px;
+        font-size: 14px;
+      }
+      .link-row b {
+        font-size: 15px;
+      }
+      .badge {
+        font-size: 12px;
+        font-weight: 700;
+        border-radius: 999px;
+        padding: 3px 10px;
+        background: rgba(255, 255, 255, 0.1);
+        white-space: nowrap;
+      }
+      .badge.yes {
+        background: #2a9d5c;
+      }
+      .link-row a,
+      .link-row button {
+        font: inherit;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+        border: 0;
+        border-radius: 999px;
+        padding: 6px 12px;
+        background: var(--cream);
+        color: var(--ink);
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      @media (max-width: 700px) {
+        .link-row {
+          grid-template-columns: 1fr auto;
+        }
+      }
+      .danger {
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px dashed rgba(255, 255, 255, 0.2);
+      }
+
+      /* Phones: most of the family opens their link on a phone. */
+      @media (max-width: 600px) {
+        .wrap {
+          padding: 14px 12px 16px;
+        }
+        h1 {
+          font-size: 46px;
+        }
+        .sub {
+          font-size: 14px;
+          margin-top: 4px;
+        }
+        .countdown {
+          gap: 18px;
+          margin-top: 8px;
+        }
+        .countdown div {
+          min-width: 0;
+        }
+        .countdown b {
+          font-size: 26px;
+        }
+        .countdown small {
+          font-size: 10px;
+        }
+        .hello {
+          margin-top: 8px;
+          font-size: 18px;
+        }
+        header {
+          margin-bottom: 12px;
+        }
+        .tabs {
+          width: 100%;
+          margin-bottom: 12px;
+          gap: 4px;
+          padding: 4px;
+        }
+        .tabs button {
+          flex: 1;
+          padding: 9px 6px;
+          font-size: 15px;
+        }
+        .panel {
+          padding: 14px 12px;
+        }
+        .globe {
+          width: 130px;
+          height: 130px;
+        }
+        .globe .tag {
+          font-size: 22px;
+        }
+        .btn {
+          font-size: 16px;
+          padding: 12px 18px;
+        }
+        .party-title {
+          font-size: 30px !important;
+        }
+        .party-head {
+          gap: 8px;
+        }
+        .pill {
+          height: 36px;
+          padding: 0 12px;
+          font-size: 14px;
+        }
+        .pill.icon {
+          width: 36px;
+        }
+        .party-stage {
+          padding: 14px 0 4px;
+        }
+        /* De → Para side by side, smaller */
+        .duel {
+          flex-wrap: nowrap;
+          gap: 6px;
+          width: 100%;
+          margin-bottom: 14px;
+        }
+        .card {
+          flex: 1 1 0;
+          width: auto;
+          min-width: 0;
+          min-height: 130px;
+          padding: 12px 8px;
+          border-radius: 18px;
+        }
+        .card small {
+          font-size: 11px;
+        }
+        .pname {
+          font-size: 30px;
+          min-height: 0;
+          overflow-wrap: anywhere;
+          text-align: center;
+        }
+        .mystery .pname {
+          font-size: 44px;
+          padding: 0 10px;
+        }
+        .mystery.rolling .pname,
+        .mystery.revealed .pname {
+          font-size: 30px;
+        }
+        .duel-arrow {
+          font-size: 24px;
+          flex: none;
+        }
+        .party-stage .btn {
+          width: 100%;
+        }
+        .results {
+          max-height: 360px;
+        }
+        .results-head h3 {
+          font-size: 28px;
+        }
+        .reveal .name {
+          font-size: 42px;
+        }
+        .giftbox {
+          margin-top: 12px;
+          transform: scale(0.85);
+        }
+      }
+      .owner-dialog {
+        border: 0;
+        border-radius: 20px;
+        padding: 20px;
+        max-width: 380px;
+        width: calc(100% - 32px);
+        background: var(--pine);
+        color: var(--cream);
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      }
+      .owner-dialog::backdrop {
+        background: rgba(0, 0, 0, 0.6);
+      }
+      .owner-dialog h3 {
+        margin: 0 0 8px;
+        font-family: "Mountains of Christmas", cursive;
+        font-size: 32px;
+        color: var(--gold);
+      }
+      .owner-dialog p {
+        margin: 0 0 12px;
+        font-size: 14px;
+        opacity: 0.9;
+      }
+      .owner-dialog label {
+        display: block;
+        font-weight: 700;
+        margin-bottom: 6px;
+      }
+      .owner-dialog input {
+        width: 100%;
+        font: inherit;
+        border: 0;
+        border-radius: 12px;
+        padding: 12px;
+        margin-bottom: 10px;
+      }
+      .owner-row {
+        display: flex;
+        gap: 8px;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        margin-top: 6px;
+      }
+      .owner-row .btn {
+        font-size: 15px;
+        padding: 10px 16px;
+      }
+      .confetti {
+        position: fixed;
+        top: -20px;
+        width: 9px;
+        height: 15px;
+        border-radius: 2px;
+        z-index: 50;
+        pointer-events: none;
+        animation: fall linear forwards;
+      }
+      @keyframes fall {
+        to {
+          transform: translateY(110vh) rotate(720deg);
+        }
+      }
+    </style>
+  </body>
+</html>

@@ -1,0 +1,70 @@
+---
+/** Simple standalone page for /navidad without a valid personal link. */
+interface Props {
+  text: string;
+}
+const { text } = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0d3b2e" />
+    <title>Intercambio de regalos · Familia Zabaleta 2026</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Nunito:wght@400;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* Scoped to .nv-msg: a plain `body` rule here would leak into the main /navidad page in dev. */
+      .nv-msg {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        box-sizing: border-box;
+        font-family: "Nunito", system-ui, sans-serif;
+        color: #fff8ec;
+        text-align: center;
+        background: radial-gradient(1200px 600px at 50% -10%, #1b6b52 0%, #0d3b2e 55%, #08261d 100%) fixed;
+      }
+      h1 {
+        font-family: "Mountains of Christmas", cursive;
+        font-size: clamp(40px, 8vw, 72px);
+        margin: 0;
+        line-height: 1;
+        color: #f2c14e;
+        text-shadow: 0 3px 0 #8a5a00;
+      }
+      .sub {
+        margin: 8px 0 28px;
+        font-size: 18px;
+        opacity: 0.9;
+      }
+      .card {
+        max-width: 420px;
+        margin: 0 auto;
+        background: rgba(255, 248, 236, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 20px;
+        padding: 20px;
+        font-size: 18px;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body class="nv-msg">
+    <main>
+      <h1>Familia Zabaleta</h1>
+      <p class="sub">🎄 Intercambio de regalos · Navidad 2026 🎄</p>
+      <p class="card">🎁 {text}</p>
+    </main>
+  </body>
+</html>
