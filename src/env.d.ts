@@ -13,8 +13,6 @@ interface ImportMetaEnv {
   readonly NAVIDAD_ADMIN_KEY?: string;
   /** Owner-only key for /navidad: the only one that can delete the draw. Server-only. */
   readonly NAVIDAD_OWNER_KEY?: string;
-  /** Optional: participant name that opens the /navidad party reveal. Kept out of the repo. */
-  readonly NAVIDAD_FIRST_GIVER?: string;
 }
 
 interface ImportMeta {

@@ -1,11 +1,9 @@
 import type { APIRoute } from "astro";
 import {
-  adminKeyConfigured,
   buildState,
   isAdminKey,
   isOwnerKey,
   json,
-  ownerKeyConfigured,
   readJson,
   resetDraw,
   revealNext,
@@ -22,7 +20,6 @@ export const prerender = false;
  *               Owner only: also needs x-navidad-owner-key (NAVIDAD_OWNER_KEY), which the host does not have.
  */
 export const POST: APIRoute = async ({ request }) => {
-  if (!adminKeyConfigured()) return json({ ok: false, error: "admin_key_missing" }, 503);
   if (!isAdminKey(request.headers.get("x-navidad-key"))) return json({ ok: false }, 401);
 
   const body = await readJson(request);
@@ -38,7 +35,6 @@ export const POST: APIRoute = async ({ request }) => {
       return json({ ok: true, state: await buildState({ admin: true }) });
     }
     if (action === "reiniciar") {
-      if (!ownerKeyConfigured()) return json({ ok: false, error: "owner_key_missing" }, 503);
       if (!isOwnerKey(request.headers.get("x-navidad-owner-key"))) return json({ ok: false, error: "owner_only" }, 403);
       await resetDraw();
       return json({ ok: true, state: await buildState({ admin: true }) });

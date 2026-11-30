@@ -82,10 +82,6 @@ async function fetchState(): Promise<State | null> {
   try {
     const url = isAdmin ? "/api/navidad/estado" : `/api/navidad/estado?t=${encodeURIComponent(token)}`;
     const res = await fetch(url, { cache: "no-store", headers: isAdmin ? { "x-navidad-key": adminKey } : {} });
-    if (isAdmin && res.status === 503) {
-      showLogin(true, "Falta configurar NAVIDAD_ADMIN_KEY en Vercel (y volver a publicar).");
-      return null;
-    }
     if (res.status === 401) {
       if (isAdmin) showLogin(Boolean(adminKey));
       else showError("Este enlace no es válido. Escríbele a los organizadores del intercambio de regalos 2026.");
@@ -533,10 +529,9 @@ function tagElement(pair: Pair, n: number, fresh: boolean) {
 // ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
-function showLogin(wrong = false, message = "Clave incorrecta. Es la clave de organizador, no la de dueño.") {
+function showLogin(wrong = false) {
   $("app")!.hidden = true;
   $("login")!.hidden = false;
-  $("loginError")!.textContent = message;
   $("loginError")!.hidden = !wrong;
   $<HTMLInputElement>("keyInput")!.focus();
 }
@@ -627,13 +622,7 @@ function bindAdmin() {
         headers: { "Content-Type": "application/json", "x-navidad-key": adminKey, "x-navidad-owner-key": ownerKey },
         body: JSON.stringify({ action: "reiniciar" }),
       });
-      if (res.status === 503) {
-        ownerError.textContent = "Falta configurar NAVIDAD_OWNER_KEY en Vercel (y volver a publicar).";
-        ownerError.hidden = false;
-        return;
-      }
       if (res.status === 403) {
-        ownerError.textContent = "Clave de dueño incorrecta";
         ownerError.hidden = false;
         ownerInput.select();
         return;
