@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import {
+  adminRole,
   buildState,
-  isAdminKey,
   isOwnerKey,
   json,
   readJson,
@@ -13,14 +13,15 @@ import {
 export const prerender = false;
 
 /**
- * Organizer actions for /navidad/admin. Needs the x-navidad-key header (NAVIDAD_ADMIN_KEY).
+ * Organizer actions for /navidad/admin. Needs the x-navidad-key header (NAVIDAD_ADMIN_KEY or NAVIDAD_OWNER_KEY).
  *   sortear   → runs the draw (only once)
  *   revelar   → party reveal, one more pair
- *   reiniciar → deletes the draw and the reveal progress (links and letters stay).
- *               Owner only: also needs x-navidad-owner-key (NAVIDAD_OWNER_KEY), which the host does not have.
+ *   reiniciar → starts over: deletes the draw, the reveal, the letters and the visit counts (links stay).
+ *               Owner only: logged in with NAVIDAD_OWNER_KEY, or the organizer also sends it in x-navidad-owner-key.
  */
 export const POST: APIRoute = async ({ request }) => {
-  if (!isAdminKey(request.headers.get("x-navidad-key"))) return json({ ok: false }, 401);
+  const role = adminRole(request.headers.get("x-navidad-key"));
+  if (!role) return json({ ok: false }, 401);
 
   const body = await readJson(request);
   const action = body?.action;
@@ -35,7 +36,8 @@ export const POST: APIRoute = async ({ request }) => {
       return json({ ok: true, state: await buildState({ admin: true }) });
     }
     if (action === "reiniciar") {
-      if (!isOwnerKey(request.headers.get("x-navidad-owner-key"))) return json({ ok: false, error: "owner_only" }, 403);
+      const owner = role === "owner" || isOwnerKey(request.headers.get("x-navidad-owner-key"));
+      if (!owner) return json({ ok: false, error: "owner_only" }, 403);
       await resetDraw();
       return json({ ok: true, state: await buildState({ admin: true }) });
     }

@@ -51,12 +51,19 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
             </p>
           )
         }
+        {
+          isAdmin && (
+            <p class="hello" id="roleBadge" hidden>
+              👑 Entraste como <b>dueño</b>
+            </p>
+          )
+        }
       </header>
 
       {
         isAdmin && (
           <form class="panel login" id="login" hidden>
-            <label for="keyInput">Clave de organizador</label>
+            <label for="keyInput">Clave de organizador o de dueño</label>
             <input id="keyInput" type="password" autocomplete="current-password" required />
             <button class="btn draw" type="submit">
               Entrar
@@ -71,88 +78,85 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
       <p class="notice" id="loadError" hidden>No se pudo cargar. Revisa tu internet; lo intentamos de nuevo solos.</p>
 
       <div id="app" hidden>
-        <nav class="tabs" aria-label="Secciones">
-          <button type="button" data-tab="s1">El sorteo</button>
-          {
-            !isAdmin && (
-              <button type="button" data-tab="s2">
-                Mi regalo
+        {
+          isAdmin && (
+            <nav class="tabs" aria-label="Secciones">
+              <button type="button" data-tab="s1">
+                El sorteo
               </button>
-            )
-          }
-          <button type="button" data-tab="s3">La fiesta</button>
-          {
-            isAdmin && (
+              <button type="button" data-tab="s3">
+                La fiesta
+              </button>
               <button type="button" data-tab="s4">
                 Enlaces
               </button>
-            )
-          }
-        </nav>
+            </nav>
+          )
+        }
 
-        <!-- 1 · El sorteo en vivo -->
-        <section class="screen" id="s1">
-          <div class="stage">
+        <!-- 1 · El sorteo en vivo. On a personal link: just who takes part (no tabs, always shown). -->
+        <section class:list={["screen", { on: !isAdmin }]} id="s1">
+          <div class:list={["stage", { solo: !isAdmin }]}>
             <div class="panel">
               <h2>Los participantes 🎄</h2>
               <p class="hint">Nadie le regala a alguien que vive en su misma casa.</p>
               <div class="people roster" id="roster"></div>
             </div>
-            <div class="drum-col">
-              <div class="panel drum">
-                <div>
-                  <div class="globe" id="globe"></div>
-                  <div class="globe-base"></div>
-                </div>
-                {
-                  isAdmin ? (
+            {
+              isAdmin && (
+                <div class="drum-col">
+                  <div class="panel drum">
+                    <div>
+                      <div class="globe" id="globe" />
+                      <div class="globe-base" />
+                    </div>
                     <button class="btn draw" type="button" id="drawBtn">
                       Clic aquí para sortear
                     </button>
-                  ) : (
-                    <p class="waiting" id="drawWaiting">
-                      Esperando el sorteo…
-                    </p>
-                  )
-                }
-                {
-                  !isAdmin && (
-                    <button class="btn gold" type="button" id="goGift" hidden>
-                      Abrir mi regalo
-                    </button>
-                  )
-                }
-                {
-                  isAdmin && (
                     <button class="btn ghost" type="button" id="resetDrawBtn" hidden>
                       Borrar sorteo y empezar de nuevo
                     </button>
-                  )
-                }
-                <div class="meter">
-                  <div class="meter-row"><span>Regalos asignados</span><span id="assignedTxt">0</span></div>
-                  <div class="bar"><div id="assignedBar"></div></div>
+                    <div class="meter">
+                      <div class="meter-row">
+                        <span>Regalos asignados</span>
+                        <span id="assignedTxt">0</span>
+                      </div>
+                      <div class="bar">
+                        <div id="assignedBar" />
+                      </div>
+                    </div>
+                    <div class="meter">
+                      <div class="meter-row">
+                        <span>Ya abrieron su regalo</span>
+                        <span id="openedTxt">0</span>
+                      </div>
+                      <div class="bar green">
+                        <div id="openedBar" />
+                      </div>
+                    </div>
+                  </div>
+                  <div class="panel">
+                    <h2>En vivo</h2>
+                    <ul class="feed" id="feed" />
+                  </div>
                 </div>
-                <div class="meter">
-                  <div class="meter-row"><span>Ya abrieron su regalo</span><span id="openedTxt">0</span></div>
-                  <div class="bar green"><div id="openedBar"></div></div>
-                </div>
-              </div>
-              <div class="panel">
-                <h2>En vivo</h2>
-                <ul class="feed" id="feed"></ul>
-              </div>
-            </div>
+              )
+            }
           </div>
-          <p class="secret-note">
-            Todos ven el sorteo, pero <b>nadie ve quién le toca a quién</b>. Cada uno lo descubre en su propio enlace.
-          </p>
+          {
+            isAdmin && (
+              <p class="secret-note">
+                El sorteo es <b>en vivo</b>: todos ven a quién le toca a quién. Después, cada uno recibe su enlace para
+                escribir su carta a Papá Noel.
+              </p>
+            )
+          }
         </section>
 
         <!-- 2 · Mi regalo (solo en el enlace personal) -->
         {
           !isAdmin && (
-            <section class="screen" id="s2">
+            <section class="screen on" id="s2">
               <div class="personal">
                 <p class="notice" id="notDrawn">
                   Todavía no se hizo el sorteo. Cuando se haga, aquí vas a descubrir a quién le regalas.
@@ -173,7 +177,6 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
                     <div class="name" id="toName" />
                     <div class="facts">
                       <span class="chip">Hasta Bs 30</span>
-                      <span class="chip">¡Que no se entere!</span>
                     </div>
                   </div>
                   <div class="reveal-side">
@@ -187,76 +190,105 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
                   </div>
                 </div>
 
-                <form class="mywish" id="myWishForm">
+                <div class="mywish">
                   <h3>Tu carta a Papá Noel</h3>
-                  <textarea
-                    id="myWish"
-                    maxlength="600"
-                    placeholder="Escribe 3 cosas que te gustaría recibir (talla, colores, gustos…)"
-                  />
-                  <div class="mywish-row">
-                    <span class="muted" id="myWishStatus" />
-                    <button class="btn small" type="submit">
-                      Guardar mi carta
-                    </button>
+                  {/* Saved letter (read-only). "Editar" until 20 Dec; after that it is final. */}
+                  <div id="myWishView" hidden>
+                    <ul class="mywish-list" id="myWishList" />
+                    <div class="mywish-row">
+                      <span class="muted" id="myWishNote" />
+                      <button class="btn small ghost" type="button" id="myWishEdit">
+                        Editar mi carta
+                      </button>
+                    </div>
                   </div>
-                </form>
+                  <form id="myWishForm">
+                    <textarea
+                      id="myWish"
+                      maxlength="600"
+                      placeholder="Escribe 3 cosas que te gustaría recibir (talla, colores, gustos…)"
+                    />
+                    <div class="mywish-row">
+                      <span class="muted" id="myWishStatus" />
+                      <div class="mywish-actions">
+                        <button class="btn small ghost" type="button" id="myWishCancel" hidden>
+                          Cancelar
+                        </button>
+                        <button class="btn small" type="submit">
+                          Guardar mi carta
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </div>
               </div>
             </section>
           )
         }
 
         <!-- 3 · La fiesta: la gran revelación -->
-        <section class="screen" id="s3">
-          <div class="party-grid">
-            <div class="panel party">
-              <div class="party-head">
-                <h2 class="party-title">La gran revelación</h2>
-                <div class="party-top">
-                  <span class="pill">🎁 Revelados <b id="revCount">0</b></span>
-                  <button
-                    class="pill icon"
-                    type="button"
-                    id="soundBtn"
-                    aria-pressed="true"
-                    aria-label="Sonido activado"
-                    title="Sonido">🔊</button
-                  >
-                </div>
-              </div>
-              <p class="notice" id="partyNote" hidden></p>
-              <div class="party-stage">
-                <div class="duel" id="duel">
-                  <div class="card giver">
-                    <small>De</small>
-                    <div class="pname" id="giverName">…</div>
+        {
+          isAdmin && (
+            <section class="screen" id="s3">
+              <div class="party-grid">
+                <div class="panel party">
+                  <div class="party-head">
+                    <h2 class="party-title">La gran revelación</h2>
+                    <div class="party-top">
+                      <span class="pill">
+                        🎁 Revelados <b id="revCount">0</b>
+                      </span>
+                      <button
+                        class="pill icon"
+                        type="button"
+                        id="soundBtn"
+                        aria-pressed="true"
+                        aria-label="Sonido activado"
+                        title="Sonido"
+                      >
+                        🔊
+                      </button>
+                    </div>
                   </div>
-                  <div class="duel-arrow">➜</div>
-                  <div class="card mystery" id="mystery" aria-live="polite">
-                    <small>Para</small>
-                    <div class="pname" id="slot">?</div>
+                  <p class="notice" id="partyNote" hidden />
+                  <div class="party-stage">
+                    <div class="duel" id="duel">
+                      <div class="card giver">
+                        <small>De</small>
+                        <div class="pname" id="giverName">
+                          …
+                        </div>
+                      </div>
+                      <div class="duel-arrow">➜</div>
+                      <div class="card mystery" id="mystery" aria-live="polite">
+                        <small>Para</small>
+                        <div class="pname" id="slot">
+                          ?
+                        </div>
+                      </div>
+                    </div>
+                    {isAdmin && (
+                      <button class="btn draw" type="button" id="revealBtn">
+                        Clic aquí para sortear
+                      </button>
+                    )}
+                    {isAdmin && <button class="btn gold" type="button" id="nextBtn" hidden />}
                   </div>
                 </div>
-                {
-                  isAdmin && (
-                    <button class="btn draw" type="button" id="revealBtn">
-                      Clic aquí para sortear
-                    </button>
-                  )
-                }
-                {isAdmin && <button class="btn gold" type="button" id="nextBtn" hidden />}
-              </div>
-            </div>
 
-            <aside class="panel results">
-              <div class="results-head">
-                <h3>Resultados</h3>
+                <aside class="panel results">
+                  <div class="results-head">
+                    <h3>Resultados</h3>
+                  </div>
+                  <p class="empty" id="tagsEmpty">
+                    Aquí aparecen los regalos revelados 🎁
+                  </p>
+                  <div class="gtags" id="gtags" />
+                </aside>
               </div>
-              <p class="empty" id="tagsEmpty">Aquí aparecen los regalos revelados 🎁</p>
-              <div class="gtags" id="gtags"></div>
-            </aside>
-          </div>
-        </section>
+            </section>
+          )
+        }
 
         <!-- 4 · Enlaces personales (solo admin) -->
         {
@@ -265,14 +297,14 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
               <div class="panel links">
                 <h2>Enlaces personales</h2>
                 <p class="hint">
-                  Manda a cada uno su enlace por WhatsApp. Con él entran, ven el sorteo en vivo y descubren a quién le
-                  regalan.
+                  Después del sorteo en vivo, manda a cada uno su enlace por WhatsApp. Con él ven a quién le regalan y
+                  escriben su carta a Papá Noel.
                 </p>
                 <div class="links-table" id="linksTable" />
                 <div class="danger">
                   <p class="hint">
-                    Solo el dueño puede borrar el sorteo, con su propia clave. Se borra quién le regala a quién y la
-                    revelación; los enlaces y las cartas se quedan.
+                    Solo el dueño puede hacerlo. Se borra todo: el sorteo, la revelación, las cartas a Papá Noel y las
+                    visitas. Los enlaces personales siguen siendo los mismos.
                   </p>
                   <button class="btn ghost" type="button" id="resetBtn">
                     Borrar sorteo y empezar de nuevo
@@ -286,13 +318,15 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
           isAdmin && (
             <dialog class="owner-dialog" id="ownerDialog">
               <form method="dialog" id="ownerForm">
-                <h3>Borrar el sorteo</h3>
+                <h3>Empezar de cero</h3>
                 <p>
-                  Solo el dueño puede hacerlo. Se borra quién le regala a quién y la revelación. Los enlaces y las
-                  cartas se quedan.
+                  Se borra todo: quién le regala a quién, la revelación, las cartas a Papá Noel y las visitas. Los
+                  enlaces personales siguen siendo los mismos.
                 </p>
-                <label for="ownerKey">Clave de dueño</label>
-                <input id="ownerKey" type="password" autocomplete="off" />
+                <div class="owner-field" id="ownerField">
+                  <label for="ownerKey">Clave de dueño</label>
+                  <input id="ownerKey" type="password" autocomplete="off" />
+                </div>
                 <p class="error" id="ownerError" hidden>
                   Clave de dueño incorrecta
                 </p>
@@ -302,6 +336,24 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
                   </button>
                   <button class="btn" type="submit">
                     Borrar y empezar de nuevo
+                  </button>
+                </div>
+              </form>
+            </dialog>
+          )
+        }
+        {
+          isAdmin && (
+            <dialog class="owner-dialog" id="drawDialog">
+              <form method="dialog" id="drawForm">
+                <h3>¿Hacemos el sorteo?</h3>
+                <p>Solo se puede hacer una vez. Después, en "La fiesta", se revela en vivo quién le regala a quién.</p>
+                <div class="owner-row">
+                  <button class="btn ghost" type="button" id="drawCancel">
+                    Cancelar
+                  </button>
+                  <button class="btn" type="submit">
+                    ¡Sí, sortear!
                   </button>
                 </div>
               </form>
@@ -456,6 +508,13 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
 
       .screen {
         display: none;
+      }
+      /* Personal link: participants and "Mi regalo" one under the other. */
+      .stage.solo {
+        grid-template-columns: 1fr;
+      }
+      #s2 {
+        margin-top: 18px;
       }
       .screen.on {
         display: block;
@@ -939,6 +998,22 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
         padding: 10px;
         resize: vertical;
       }
+      .mywish-list {
+        margin: 0;
+        padding: 12px 14px 12px 32px;
+        background: var(--cream);
+        color: var(--ink);
+        border-radius: 12px;
+        font-weight: 700;
+      }
+      .mywish-list li + li {
+        margin-top: 4px;
+      }
+      .mywish-actions {
+        display: flex;
+        gap: 8px;
+        flex: none;
+      }
       .mywish-row {
         display: flex;
         justify-content: space-between;
@@ -1061,12 +1136,14 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
       .party #partyNote {
         margin-top: 18px;
       }
+      /* De → Para always side by side; the cards shrink on tablets and phones instead of wrapping. */
       .duel {
         display: flex;
         gap: 18px;
         justify-content: center;
         align-items: center;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
+        width: 100%;
         margin: 0 0 20px;
       }
       .party-stage {
@@ -1079,12 +1156,14 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
         padding: 24px 0 8px;
       }
       .duel-arrow {
-        font-size: 44px;
+        flex: none;
+        font-size: clamp(24px, 5vw, 44px);
         color: var(--gold);
         font-weight: 900;
       }
       .card {
-        width: 270px;
+        flex: 0 1 270px;
+        min-width: 0;
         min-height: 190px;
         border-radius: 22px;
         padding: 16px;
@@ -1105,7 +1184,9 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
       }
       .pname {
         font-family: "Mountains of Christmas", cursive;
-        font-size: 46px;
+        font-size: clamp(30px, 5vw, 46px);
+        overflow-wrap: anywhere;
+        text-align: center;
         line-height: 1.05;
         color: var(--pine);
         min-height: 50px;
@@ -1128,7 +1209,7 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
         background: var(--red);
         padding: 0 14px;
         border-radius: 12px;
-        font-size: 64px;
+        font-size: clamp(44px, 7vw, 64px);
       }
       .mystery:not(.rolling):not(.revealed) {
         animation: wiggle 2.2s ease-in-out infinite;
@@ -1137,7 +1218,7 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
         animation: shake 0.12s linear infinite;
       }
       .mystery.rolling .pname {
-        font-size: 40px;
+        font-size: clamp(30px, 4.5vw, 40px);
       }
       @keyframes shake {
         0% {
@@ -1171,7 +1252,7 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
       .mystery.revealed .pname {
         color: var(--pine);
         background: none;
-        font-size: 46px;
+        font-size: clamp(30px, 5vw, 46px);
       }
 
       .results {

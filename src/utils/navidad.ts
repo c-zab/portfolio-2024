@@ -8,7 +8,7 @@ import { supabaseAdmin } from "../db/supabase-admin";
  * Everyone enters with a personal link (/navidad/<token>), so every read is tied to a person.
  * Nothing here ever sends who gives to whom, except:
  *   - `me.receiver` to that person only, after the draw;
- *   - the pairs already revealed at the party (revealed_count).
+ *   - the pairs already revealed live (revealed_count), to the organizer/owner page only.
  */
 
 /** Who opens the party reveal. The draw is rotated so this person is position 1. */
@@ -16,6 +16,13 @@ const FIRST_GIVER = "Mami Nelly";
 
 const TOKEN_RE = /^[0-9a-f]{12}$/;
 const WISHLIST_MAX = 600;
+
+/** Letters to Papá Noel can be written or changed through 20 Dec 2026 (Bolivia time); after that they are final. */
+const WISHLIST_DEADLINE = new Date("2026-12-21T00:00:00-04:00");
+
+export function wishlistOpen(now = new Date()) {
+  return now < WISHLIST_DEADLINE;
+}
 
 export type Participant = {
   id: string;
@@ -43,6 +50,7 @@ export type NavidadState = {
     name: string;
     opened: boolean;
     wishlist: string;
+    canEditWishlist: boolean;
     receiver: { name: string; wishlist: string } | null;
   };
   admin?: {
@@ -78,6 +86,16 @@ export function isAdminKey(key: string | null | undefined) {
 /** Owner-only key (Carlos): the only one that can delete the draw. Not shared with the host. */
 export function isOwnerKey(key: string | null | undefined) {
   return sameSecret(key, import.meta.env.NAVIDAD_OWNER_KEY);
+}
+
+/**
+ * Who is behind an admin key: the owner (can do everything, including deleting the draw),
+ * the organizer (draw, reveal, links), or nobody.
+ */
+export function adminRole(key: string | null | undefined): "owner" | "admin" | null {
+  if (isOwnerKey(key)) return "owner";
+  if (isAdminKey(key)) return "admin";
+  return null;
 }
 
 export function cleanWishlist(value: unknown) {
@@ -196,9 +214,18 @@ export async function revealNext() {
   if (error) throw new Error(`navidad reveal: ${error.message}`);
 }
 
+/**
+ * Owner only: starts everything over. Deletes the draw and the reveal (navidad_reset), and also
+ * every letter to Papá Noel and the visit counts. The people and their personal links stay the same.
+ */
 export async function resetDraw() {
   const { error } = await supabaseAdmin.rpc("navidad_reset");
   if (error) throw new Error(`navidad reset: ${error.message}`);
+  const { error: clearError } = await supabaseAdmin
+    .from("navidad_participants")
+    .update({ wishlist: null, visits: 0, first_visit_at: null, last_visit_at: null })
+    .not("id", "is", null);
+  if (clearError) throw new Error(`navidad reset letters/visits: ${clearError.message}`);
 }
 
 export async function buildState({ meToken, admin }: { meToken?: string; admin?: boolean }): Promise<NavidadState> {
@@ -213,13 +240,16 @@ export async function buildState({ meToken, admin }: { meToken?: string; admin?:
     drawn,
     openedCount: people.filter((p) => p.opened_at).length,
     people: sorted.map((p) => ({ name: p.name, opened: Boolean(p.opened_at) })),
-    revealedCount,
-    revealed: assignments.slice(0, revealedCount).map((a) => ({
-      from: byId.get(a.giver_id)?.name ?? "",
-      to: byId.get(a.receiver_id)?.name ?? "",
-    })),
+    // The pairs (live reveal) only go to the organizer/owner. A personal link only gets its own pair (`me`).
+    revealedCount: admin ? revealedCount : 0,
+    revealed: admin
+      ? assignments.slice(0, revealedCount).map((a) => ({
+          from: byId.get(a.giver_id)?.name ?? "",
+          to: byId.get(a.receiver_id)?.name ?? "",
+        }))
+      : [],
     nextGiver:
-      drawn && revealedCount < assignments.length
+      admin && drawn && revealedCount < assignments.length
         ? (byId.get(assignments[revealedCount].giver_id)?.name ?? null)
         : null,
   };
@@ -232,6 +262,7 @@ export async function buildState({ meToken, admin }: { meToken?: string; admin?:
       name: me.name,
       opened: Boolean(me.opened_at),
       wishlist: me.wishlist ?? "",
+      canEditWishlist: wishlistOpen(),
       receiver: receiver ? { name: receiver.name, wishlist: receiver.wishlist ?? "" } : null,
     };
   }

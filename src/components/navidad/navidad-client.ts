@@ -12,7 +12,13 @@ type State = {
   revealedCount: number;
   revealed: Pair[];
   nextGiver: string | null;
-  me?: { name: string; opened: boolean; wishlist: string; receiver: { name: string; wishlist: string } | null };
+  me?: {
+    name: string;
+    opened: boolean;
+    wishlist: string;
+    canEditWishlist: boolean;
+    receiver: { name: string; wishlist: string } | null;
+  };
   admin?: {
     participants: {
       name: string;
@@ -37,6 +43,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const isAdmin = document.body.dataset.mode === "admin";
 const token = document.body.dataset.token ?? "";
 let adminKey = isAdmin ? (sessionStorage.getItem(KEY_STORAGE) ?? "") : "";
+let isOwner = false; // logged in with the owner key: can delete the draw without typing it again
 
 let state: State | null = null;
 let busy = false; // an animation is running; polling waits
@@ -48,11 +55,13 @@ const chipOf = new Map<string, HTMLElement>();
 export function start() {
   startSnow();
   startCountdown();
-  fillGlobe();
-  bindTabs();
-  bindSound();
-  if (isAdmin) bindAdmin();
-  else bindPerson();
+  // A personal link is one simple page (participants + "Mi regalo"): no tabs, globe, feed or party.
+  if (isAdmin) {
+    fillGlobe();
+    bindTabs();
+    bindSound();
+    bindAdmin();
+  } else bindPerson();
 
   if (isAdmin && !adminKey) {
     showLogin();
@@ -90,6 +99,7 @@ async function fetchState(): Promise<State | null> {
     if (!res.ok) throw new Error(String(res.status));
     $("loadError")!.hidden = true;
     const data = await res.json();
+    if (isAdmin) setOwner(Boolean(data.owner));
     return data.state as State;
   } catch {
     showError();
@@ -112,7 +122,12 @@ function apply(next: State, initial: boolean) {
 
   if (initial || !colorOf.size || prev?.people.length !== next.people.length) buildRoster(next);
 
-  // Feed + live events
+  if (!isAdmin) {
+    renderAll(next);
+    return;
+  }
+
+  // Feed + live events (organizer/owner page)
   if (initial) {
     log(next.drawn ? "El sorteo ya se hizo. ¡Cada uno tiene a quién regalarle!" : "Esperando el sorteo…");
   } else if (prev) {
@@ -124,36 +139,26 @@ function apply(next: State, initial: boolean) {
   }
 
   const startsDraw = !initial && prev && !prev.drawn && next.drawn;
-  const startsReveal = !initial && prev && next.revealedCount > prev.revealedCount;
 
   if (startsDraw) {
     playDraw(next).then(() => renderAll(next));
     return;
   }
 
-  if (startsReveal && !isAdmin) {
-    if (prev.revealedCount === 0) switchTab("s3");
-    playRevealFromPoll(next);
-    return;
-  }
-
   renderAll(next);
-  if (initial) switchTab(defaultTab(next));
-}
-
-function defaultTab(s: State) {
-  if (isAdmin) return s.drawn ? "s3" : "s1";
-  if (s.revealedCount > 0) return "s3";
-  return s.drawn ? "s2" : "s1";
+  if (initial) switchTab(next.drawn ? "s3" : "s1");
 }
 
 function renderAll(s: State) {
   renderDraw(s);
+  if (!isAdmin) {
+    renderPersonal(s);
+    return;
+  }
   renderMeters(s);
-  if (!isAdmin) renderPersonal(s);
   renderParty(s);
   syncTags(s.revealed, false);
-  if (isAdmin) renderLinks(s);
+  renderLinks(s);
 }
 
 // ---------------------------------------------------------------------------
@@ -208,10 +213,6 @@ function renderDraw(s: State) {
     drawBtn.disabled = s.drawn;
     drawBtn.textContent = s.drawn ? "Sorteo hecho" : "Clic aquí para sortear";
   }
-  const waiting = $("drawWaiting");
-  if (waiting) waiting.textContent = s.drawn ? "¡El sorteo ya se hizo!" : "Esperando el sorteo…";
-  const goGift = $("goGift");
-  if (goGift) goGift.hidden = !s.drawn;
   const resetDrawBtn = $("resetDrawBtn");
   if (resetDrawBtn) resetDrawBtn.hidden = !s.drawn;
 }
@@ -257,8 +258,6 @@ async function playDraw(s: State) {
       drawBtn.disabled = true;
       drawBtn.textContent = "Mezclando…";
     }
-    const waiting = $("drawWaiting");
-    if (waiting) waiting.textContent = "¡Se está haciendo el sorteo!";
     chipOf.forEach((c) => c.classList.remove("done"));
     setMeter("assigned", 0, s.total);
     log("¡Empezó el sorteo! Mezclando los nombres…");
@@ -277,7 +276,7 @@ async function playDraw(s: State) {
     $("globe")!.classList.remove("spin");
     log(
       isAdmin
-        ? "¡Sorteo listo! Ya puedes mandar los enlaces."
+        ? "¡Sorteo listo! Ve a La fiesta para revelar las parejas en vivo."
         : "¡Sorteo listo! Abre tu regalo para ver a quién le regalas."
     );
     confetti(50);
@@ -290,9 +289,9 @@ async function playDraw(s: State) {
 // 2 · Mi regalo (personal link)
 // ---------------------------------------------------------------------------
 let wishDirty = false;
+let editingWish = false; // the person pressed "Editar mi carta"
 
 function bindPerson() {
-  $("goGift")?.addEventListener("click", () => switchTab("s2"));
   const box = $("giftbox")!;
   box.addEventListener("click", openGift);
   box.addEventListener("keydown", (e) => {
@@ -307,6 +306,20 @@ function bindPerson() {
     $("myWishStatus")!.textContent = "Sin guardar";
   });
   $("myWishForm")!.addEventListener("submit", saveWish);
+  $("myWishEdit")!.addEventListener("click", () => {
+    if (!state?.me) return;
+    editingWish = true;
+    wishDirty = false;
+    wish.value = state.me.wishlist;
+    renderMyWish(state.me);
+    wish.focus();
+  });
+  $("myWishCancel")!.addEventListener("click", () => {
+    if (!state?.me) return;
+    editingWish = false;
+    wishDirty = false;
+    renderMyWish(state.me);
+  });
 }
 
 function renderPersonal(s: State) {
@@ -319,16 +332,56 @@ function renderPersonal(s: State) {
   $("tapTxt")!.hidden = !receiver || opened;
   $("reveal")!.classList.toggle("on", opened);
   if (receiver) fillReceiver(receiver);
-  const wish = $<HTMLTextAreaElement>("myWish")!;
-  if (!wishDirty && document.activeElement !== wish) wish.value = me.wishlist;
+  renderMyWish(me);
+}
+
+/** One wish per line, without bullets or numbers. */
+function wishLines(text: string) {
+  return text
+    .split("\n")
+    .map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim())
+    .filter(Boolean);
+}
+
+/**
+ * The person's own letter: a form while it is empty or being edited (until 20 Dec),
+ * otherwise the saved letter, read-only, with "Editar" while that is still allowed.
+ */
+function renderMyWish(me: NonNullable<State["me"]>) {
+  const saved = me.wishlist.trim();
+  const editing = me.canEditWishlist && (editingWish || !saved);
+  $("myWishForm")!.hidden = !editing;
+  $("myWishView")!.hidden = editing;
+
+  if (editing) {
+    const wish = $<HTMLTextAreaElement>("myWish")!;
+    if (!wishDirty && document.activeElement !== wish) wish.value = me.wishlist;
+    $("myWishCancel")!.hidden = !saved;
+    const status = $("myWishStatus")!;
+    if (!wishDirty && !status.textContent) status.textContent = "Puedes escribirla hasta el 20 de diciembre.";
+    return;
+  }
+
+  const list = $("myWishList")!;
+  const lines = wishLines(saved);
+  list.innerHTML = "";
+  for (const line of lines) {
+    const li = document.createElement("li");
+    li.textContent = line;
+    list.appendChild(li);
+  }
+  list.hidden = !lines.length;
+  $("myWishNote")!.textContent = me.canEditWishlist
+    ? "✅ Carta guardada. Puedes cambiarla hasta el 20 de diciembre."
+    : lines.length
+      ? "🎄 Tu carta ya es final."
+      : "Ya pasó el 20 de diciembre: no escribiste tu carta.";
+  $("myWishEdit")!.hidden = !me.canEditWishlist;
 }
 
 function fillReceiver(receiver: { name: string; wishlist: string }) {
   $("toName")!.textContent = receiver.name;
-  const lines = receiver.wishlist
-    .split("\n")
-    .map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim())
-    .filter(Boolean);
+  const lines = wishLines(receiver.wishlist);
   const list = $("toWishes")!;
   list.innerHTML = "";
   for (const line of lines) {
@@ -369,6 +422,11 @@ async function saveWish(e: Event) {
   e.preventDefault();
   const wish = $<HTMLTextAreaElement>("myWish")!;
   const status = $("myWishStatus")!;
+  if (!wish.value.trim()) {
+    status.textContent = "Escribe al menos una cosa que te gustaría recibir.";
+    wish.focus();
+    return;
+  }
   status.textContent = "Guardando…";
   try {
     const res = await fetch("/api/navidad/carta", {
@@ -377,11 +435,22 @@ async function saveWish(e: Event) {
       body: JSON.stringify({ token, wishlist: wish.value }),
     });
     const data = await res.json();
+    if (res.status === 403 && data.error === "closed") {
+      // Past 20 Dec: the letter can no longer change.
+      if (state?.me) state.me.canEditWishlist = false;
+      editingWish = false;
+      wishDirty = false;
+      if (state?.me) renderMyWish(state.me);
+      return;
+    }
     if (!data.ok) throw new Error();
     wishDirty = false;
-    wish.value = data.wishlist;
-    if (state?.me) state.me.wishlist = data.wishlist;
-    status.textContent = "¡Carta guardada!";
+    editingWish = false;
+    status.textContent = "";
+    if (state?.me) {
+      state.me.wishlist = data.wishlist;
+      renderMyWish(state.me);
+    }
   } catch {
     status.textContent = "No se pudo guardar. Inténtalo de nuevo.";
   }
@@ -408,7 +477,7 @@ function renderParty(s: State) {
   duel.hidden = false;
   note.hidden = true;
   if (!isAdmin && s.revealedCount === 0) {
-    note.textContent = "La revelación empieza el 26 de diciembre.";
+    note.textContent = "Las parejas se van revelando en vivo.";
     note.hidden = false;
   }
 
@@ -470,21 +539,6 @@ async function rollTo(giver: string, receiver: Promise<string | null>) {
   return true;
 }
 
-async function playRevealFromPoll(next: State) {
-  busy = true;
-  try {
-    // Pairs revealed while we were not looking go straight to the list; only the newest one rolls.
-    const before = next.revealedCount - 1;
-    renderAll({ ...next, revealedCount: before, revealed: next.revealed.slice(0, before) });
-    const pair = next.revealed[next.revealedCount - 1];
-    await rollTo(pair.from, Promise.resolve(pair.to));
-    syncTags(next.revealed, true);
-    renderAll(next);
-  } finally {
-    busy = false;
-  }
-}
-
 function syncTags(pairs: Pair[], animateLast: boolean) {
   const list = $("gtags")!;
   $("tagsEmpty")!.hidden = pairs.length > 0;
@@ -529,6 +583,23 @@ function tagElement(pair: Pair, n: number, fresh: boolean) {
 // ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
+const ROLE_BADGE_MS = 10_000;
+let roleBadgeShown = false;
+
+/** Called on every poll. "Entraste como dueño" shows once after logging in, then goes away by itself. */
+function setOwner(owner: boolean) {
+  isOwner = owner;
+  const badge = $("roleBadge")!;
+  if (!owner) {
+    badge.hidden = true;
+    return;
+  }
+  if (roleBadgeShown) return;
+  roleBadgeShown = true;
+  badge.hidden = false;
+  setTimeout(() => (badge.hidden = true), ROLE_BADGE_MS);
+}
+
 function showLogin(wrong = false) {
   $("app")!.hidden = true;
   $("login")!.hidden = false;
@@ -551,9 +622,17 @@ function bindAdmin() {
     } else apply(first, false);
   });
 
-  $("drawBtn")!.addEventListener("click", async () => {
+  // Asks in an in-page dialog, not confirm(): some browsers (and embedded previews) block native dialogs.
+  const drawDialog = $<HTMLDialogElement>("drawDialog")!;
+  $("drawBtn")!.addEventListener("click", () => {
     if (!state || state.drawn || busy) return;
-    if (!confirm("¿Hacemos el sorteo ahora? Solo se puede hacer una vez.")) return;
+    drawDialog.showModal();
+  });
+  $("drawCancel")!.addEventListener("click", () => drawDialog.close());
+  $("drawForm")!.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    drawDialog.close();
+    if (!state || state.drawn || busy) return;
     const request = adminAction("sortear");
     const animation = playDraw(state);
     const result = await request;
@@ -604,12 +683,15 @@ function bindAdmin() {
   const dialog = $<HTMLDialogElement>("ownerDialog")!;
   const ownerInput = $<HTMLInputElement>("ownerKey")!;
   const ownerError = $("ownerError")!;
+  const ownerField = $("ownerField")!;
   const reset = () => {
     if (busy) return;
-    ownerInput.value = "";
+    // The owner is already logged in with their key: the dialog only asks to confirm.
+    ownerInput.value = isOwner ? adminKey : "";
+    ownerField.hidden = isOwner;
     ownerError.hidden = true;
     dialog.showModal();
-    ownerInput.focus();
+    if (!isOwner) ownerInput.focus();
   };
   $("ownerCancel")!.addEventListener("click", () => dialog.close());
   $("ownerForm")!.addEventListener("submit", async (e) => {
@@ -678,7 +760,7 @@ function renderLinks(s: State) {
     const url = `${location.origin}/navidad/${p.token}`;
     const message =
       `¡Hola ${p.name}! 🎄 Este es tu enlace personal para el intercambio de regalos de la Familia Zabaleta:\n${url}\n\n` +
-      "Entra para ver el sorteo en vivo, escribir tu carta a Papá Noel y descubrir a quién le regalas. ¡No se lo pases a nadie! 🎁";
+      "Ahí ves a quién le regalas y puedes escribir tu carta a Papá Noel con lo que te gustaría recibir. Es solo tuyo, no lo compartas 🎁";
 
     const row = document.createElement("div");
     row.className = "link-row";
