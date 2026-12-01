@@ -5,17 +5,20 @@ export const prerender = false;
 
 /**
  * Live state for /navidad. Polled every few seconds.
- * Needs a personal token (?t=) or the organizer/owner key (x-navidad-key header).
+ *   - organizer/owner key (x-navidad-key header) → everything for /navidad/admin
+ *   - personal token (?t=) → that person's page
+ *   - neither → the public /navidad screen: names, the draw and the pairs already revealed at the party
  */
 export const GET: APIRoute = async ({ request, url }) => {
-  const role = adminRole(request.headers.get("x-navidad-key"));
+  const key = request.headers.get("x-navidad-key");
+  const role = adminRole(key);
   const admin = role !== null;
   const token = url.searchParams.get("t") ?? "";
 
   try {
     const me = token ? await findByToken(token) : null;
-    if (!admin && !me) return json({ ok: false }, 401);
-    const state = await buildState({ meToken: me?.token, admin });
+    if ((key && !admin) || (token && !me)) return json({ ok: false }, 401);
+    const state = await buildState({ meToken: me?.token, admin, watch: !admin && !me });
     return json({ ok: true, admin, owner: role === "owner", state });
   } catch (err) {
     console.error("[navidad] estado:", err instanceof Error ? err.message : err);

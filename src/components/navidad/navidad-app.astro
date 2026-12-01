@@ -4,15 +4,18 @@
  * Standalone page (own <html>, own styles): it does not use the site Layout on purpose.
  *   mode="person" → /navidad/<token>, one per family member
  *   mode="admin"  → /navidad/admin, organizer (key checked by the API)
+ *   mode="watch"  → /navidad, public: only the party reveal, live as the organizer drives it
  */
 interface Props {
-  mode: "person" | "admin";
+  mode: "person" | "admin" | "watch";
   name?: string;
   token?: string;
 }
 
 const { mode, name = "", token = "" } = Astro.props;
 const isAdmin = mode === "admin";
+const isWatch = mode === "watch";
+const isPerson = mode === "person";
 const title = "Intercambio de regalos · Familia Zabaleta 2026";
 const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026.";
 ---
@@ -45,7 +48,7 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
         <p class="sub">🎄 Intercambio de regalos · Navidad 2026 🎄</p>
         <div class="countdown" id="countdown" aria-label="Cuenta regresiva para el intercambio"></div>
         {
-          !isAdmin && (
+          isPerson && (
             <p class="hello">
               ¡Hola, <b>{name}</b>!
             </p>
@@ -94,68 +97,68 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
           )
         }
 
-        <!-- 1 · El sorteo en vivo. On a personal link: just who takes part (no tabs, always shown). -->
-        <section class:list={["screen", { on: !isAdmin }]} id="s1">
-          <div class:list={["stage", { solo: !isAdmin }]}>
-            <div class="panel">
-              <h2>Los participantes 🎄</h2>
-              <p class="hint">Nadie le regala a alguien que vive en su misma casa.</p>
-              <div class="people roster" id="roster"></div>
-            </div>
-            {
-              isAdmin && (
-                <div class="drum-col">
-                  <div class="panel drum">
-                    <div>
-                      <div class="globe" id="globe" />
-                      <div class="globe-base" />
-                    </div>
-                    <button class="btn draw" type="button" id="drawBtn">
-                      Clic aquí para sortear
-                    </button>
-                    <button class="btn ghost" type="button" id="resetDrawBtn" hidden>
-                      Borrar sorteo y empezar de nuevo
-                    </button>
-                    <div class="meter">
-                      <div class="meter-row">
-                        <span>Regalos asignados</span>
-                        <span id="assignedTxt">0</span>
-                      </div>
-                      <div class="bar">
-                        <div id="assignedBar" />
-                      </div>
-                    </div>
-                    <div class="meter">
-                      <div class="meter-row">
-                        <span>Ya abrieron su regalo</span>
-                        <span id="openedTxt">0</span>
-                      </div>
-                      <div class="bar green">
-                        <div id="openedBar" />
-                      </div>
-                    </div>
-                  </div>
-                  <div class="panel">
-                    <h2>En vivo</h2>
-                    <ul class="feed" id="feed" />
-                  </div>
+        <!-- 1 · El sorteo en vivo. On a personal link: just who takes part (no tabs, always shown). Not on /navidad. -->
+        {
+          !isWatch && (
+            <section class:list={["screen", { on: !isAdmin }]} id="s1">
+              <div class:list={["stage", { solo: !isAdmin }]}>
+                <div class="panel">
+                  <h2>Los participantes 🎄</h2>
+                  <p class="hint">Nadie le regala a alguien que vive en su misma casa.</p>
+                  <div class="people roster" id="roster" />
                 </div>
-              )
-            }
-          </div>
-          {
-            isAdmin && (
-              <p class="secret-note">
-                El sorteo es <b>en vivo</b>: todos ven a quién le toca a quién. Después, cada uno recibe su enlace para
-                escribir su carta a Papá Noel.
-              </p>
-            )
-          }
-        </section>
+                {isAdmin && (
+                  <div class="drum-col">
+                    <div class="panel drum">
+                      <div>
+                        <div class="globe" id="globe" />
+                        <div class="globe-base" />
+                      </div>
+                      <button class="btn draw" type="button" id="drawBtn">
+                        Clic aquí para sortear
+                      </button>
+                      <button class="btn ghost" type="button" id="resetDrawBtn" hidden>
+                        Borrar sorteo y empezar de nuevo
+                      </button>
+                      <div class="meter">
+                        <div class="meter-row">
+                          <span>Regalos asignados</span>
+                          <span id="assignedTxt">0</span>
+                        </div>
+                        <div class="bar">
+                          <div id="assignedBar" />
+                        </div>
+                      </div>
+                      <div class="meter">
+                        <div class="meter-row">
+                          <span>Ya abrieron su regalo</span>
+                          <span id="openedTxt">0</span>
+                        </div>
+                        <div class="bar green">
+                          <div id="openedBar" />
+                        </div>
+                      </div>
+                    </div>
+                    <div class="panel">
+                      <h2>En vivo</h2>
+                      <ul class="feed" id="feed" />
+                    </div>
+                  </div>
+                )}
+              </div>
+              {isAdmin && (
+                <p class="secret-note">
+                  El sorteo es <b>en vivo</b>: todos ven a quién le toca a quién. Después, cada uno recibe su enlace
+                  para escribir su carta a Papá Noel.
+                </p>
+              )}
+            </section>
+          )
+        }
 
         <!-- 2 · Mi regalo (solo en el enlace personal) -->
         {
-          !isAdmin && (
+          isPerson && (
             <section class="screen on" id="s2">
               <div class="personal">
                 <p class="notice" id="notDrawn">
@@ -226,10 +229,10 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
           )
         }
 
-        <!-- 3 · La fiesta: la gran revelación -->
+        <!-- 3 · La fiesta: la gran revelación. The admin drives it; /navidad shows only this, live. -->
         {
-          isAdmin && (
-            <section class="screen" id="s3">
+          !isPerson && (
+            <section class:list={["screen", { on: isWatch }]} id="s3">
               <div class="party-grid">
                 <div class="panel party">
                   <div class="party-head">
@@ -1289,6 +1292,17 @@ const description = "El sorteo de regalos de la Familia Zabaleta. Navidad 2026."
         overflow-x: hidden;
         padding: 8px 8px 10px 4px;
         flex: 1;
+      }
+      /* /navidad: the results use the full width, so two tags per row (one on a phone). */
+      body[data-mode="watch"] .gtags {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-content: start;
+      }
+      @media (max-width: 600px) {
+        body[data-mode="watch"] .gtags {
+          grid-template-columns: 1fr;
+        }
       }
       .gtag-wrap {
         transform: rotate(var(--r));
