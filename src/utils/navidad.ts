@@ -8,7 +8,7 @@ import { supabaseAdmin } from "../db/supabase-admin";
  * Everyone enters with a personal link (/navidad/<token>), so every read is tied to a person.
  * Nothing here ever sends who gives to whom, except:
  *   - `me.receiver` to that person only, after the draw;
- *   - the pairs already revealed live (revealed_count), to the organizer/owner page only.
+ *   - the pairs already revealed live (revealed_count), to the organizer/owner page and the public /navidad screen.
  */
 
 /** Who opens the party reveal. The draw is rotated so this person is position 1. */
@@ -228,7 +228,16 @@ export async function resetDraw() {
   if (clearError) throw new Error(`navidad reset letters/visits: ${clearError.message}`);
 }
 
-export async function buildState({ meToken, admin }: { meToken?: string; admin?: boolean }): Promise<NavidadState> {
+export async function buildState({
+  meToken,
+  admin,
+  watch,
+}: {
+  meToken?: string;
+  admin?: boolean;
+  /** Public /navidad screen: follows the draw and the party reveal, but gets no personal data. */
+  watch?: boolean;
+}): Promise<NavidadState> {
   const [people, state, assignments] = await Promise.all([listParticipants(), readState(), listAssignments()]);
   const byId = new Map(people.map((p) => [p.id, p]));
   const drawn = Boolean(state.drawnAt) && assignments.length === people.length;
@@ -240,14 +249,16 @@ export async function buildState({ meToken, admin }: { meToken?: string; admin?:
     drawn,
     openedCount: people.filter((p) => p.opened_at).length,
     people: sorted.map((p) => ({ name: p.name, opened: Boolean(p.opened_at) })),
-    // The pairs (live reveal) only go to the organizer/owner. A personal link only gets its own pair (`me`).
-    revealedCount: admin ? revealedCount : 0,
-    revealed: admin
-      ? assignments.slice(0, revealedCount).map((a) => ({
-          from: byId.get(a.giver_id)?.name ?? "",
-          to: byId.get(a.receiver_id)?.name ?? "",
-        }))
-      : [],
+    // The pairs already revealed at the party go to the organizer/owner and to the public /navidad screen.
+    // Pairs not revealed yet never leave the server. A personal link only gets its own pair (`me`).
+    revealedCount: admin || watch ? revealedCount : 0,
+    revealed:
+      admin || watch
+        ? assignments.slice(0, revealedCount).map((a) => ({
+            from: byId.get(a.giver_id)?.name ?? "",
+            to: byId.get(a.receiver_id)?.name ?? "",
+          }))
+        : [],
     nextGiver:
       admin && drawn && revealedCount < assignments.length
         ? (byId.get(assignments[revealedCount].giver_id)?.name ?? null)

@@ -1,6 +1,7 @@
 /**
  * Browser side of /navidad. Polls /api/navidad/estado and animates what changed:
  * the live draw, opened gifts and the party reveal. The admin page also drives the actions.
+ * The public /navidad page (mode "watch") only shows the party reveal, following the admin live.
  */
 
 type Pair = { from: string; to: string };
@@ -31,7 +32,6 @@ type State = {
   };
 };
 
-const POLL_MS = 3000;
 const SUSPENSE_SEC = 3.5;
 const PARTY_DATE = new Date(2026, 11, 26, 19, 0, 0);
 const PALETTE = ["#e63946", "#2a9d5c", "#f2c14e", "#3a86ff", "#ff6fb5", "#f4a261", "#8ac926", "#00b4d8"];
@@ -41,6 +41,10 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const isAdmin = document.body.dataset.mode === "admin";
+const isWatch = document.body.dataset.mode === "watch";
+const isPerson = !isAdmin && !isWatch;
+// /navidad checks every second so each reveal starts there almost at the same time as on the admin screen.
+const POLL_MS = isWatch ? 1000 : 3000;
 const token = document.body.dataset.token ?? "";
 let adminKey = isAdmin ? (sessionStorage.getItem(KEY_STORAGE) ?? "") : "";
 let isOwner = false; // logged in with the owner key: can delete the draw without typing it again
@@ -56,12 +60,14 @@ export function start() {
   startSnow();
   startCountdown();
   // A personal link is one simple page (participants + "Mi regalo"): no tabs, globe, feed or party.
+  // The public /navidad page: just the party reveal, with its sound.
   if (isAdmin) {
     fillGlobe();
     bindTabs();
     bindSound();
     bindAdmin();
-  } else bindPerson();
+  } else if (isWatch) bindSound();
+  else bindPerson();
 
   if (isAdmin && !adminKey) {
     showLogin();
@@ -89,10 +95,11 @@ async function poll() {
 
 async function fetchState(): Promise<State | null> {
   try {
-    const url = isAdmin ? "/api/navidad/estado" : `/api/navidad/estado?t=${encodeURIComponent(token)}`;
+    const url = isPerson ? `/api/navidad/estado?t=${encodeURIComponent(token)}` : "/api/navidad/estado";
     const res = await fetch(url, { cache: "no-store", headers: isAdmin ? { "x-navidad-key": adminKey } : {} });
     if (res.status === 401) {
       if (isAdmin) showLogin(Boolean(adminKey));
+      else if (isWatch) showError();
       else showError("Este enlace no es válido. Escríbele a los organizadores del intercambio de regalos 2026.");
       return null;
     }
@@ -122,6 +129,11 @@ function apply(next: State, initial: boolean) {
 
   if (initial || !colorOf.size || prev?.people.length !== next.people.length) buildRoster(next);
 
+  // /navidad follows the party: each pair the admin reveals gets the same suspense and sound here.
+  if (isWatch && !initial && prev && next.drawn && next.revealedCount > prev.revealedCount) {
+    playReveal(next).then(() => renderAll(next));
+    return;
+  }
   if (!isAdmin) {
     renderAll(next);
     return;
@@ -150,6 +162,11 @@ function apply(next: State, initial: boolean) {
 }
 
 function renderAll(s: State) {
+  if (isWatch) {
+    renderParty(s);
+    syncTags(s.revealed, false);
+    return;
+  }
   renderDraw(s);
   if (!isAdmin) {
     renderPersonal(s);
@@ -182,7 +199,8 @@ function switchTab(id: string) {
 // 1 · El sorteo
 // ---------------------------------------------------------------------------
 function buildRoster(s: State) {
-  const roster = $("roster")!;
+  // /navidad has no roster on screen, but the result tags still use each person's color.
+  const roster = $("roster") ?? document.createElement("div");
   roster.innerHTML = "";
   colorOf.clear();
   chipOf.clear();
@@ -467,7 +485,7 @@ function renderParty(s: State) {
   const nextBtn = $<HTMLButtonElement>("nextBtn");
 
   if (!s.drawn) {
-    note.textContent = "Primero hay que hacer el sorteo.";
+    note.textContent = isAdmin ? "Primero hay que hacer el sorteo." : "Las parejas se van a revelar aquí en vivo.";
     note.hidden = false;
     duel.hidden = true;
     if (revealBtn) revealBtn.hidden = true;
@@ -498,6 +516,23 @@ function renderParty(s: State) {
       ? "¡Se cerró el círculo! Todos recibieron su regalo"
       : `Ahora ${last?.to} entrega su regalo`;
     nextBtn.disabled = done;
+  }
+}
+
+/** /navidad: the admin just revealed a pair. Same suspense, bells and "¡ta-da!" as on the admin screen. */
+async function playReveal(s: State) {
+  busy = true;
+  try {
+    $("revCount")!.textContent = `${s.revealedCount - 1} / ${s.total}`;
+    $("partyNote")!.hidden = true;
+    $("duel")!.hidden = false;
+    // Pairs revealed between two polls go straight to the results; only the newest one gets the suspense.
+    syncTags(s.revealed.slice(0, -1), false);
+    const last = s.revealed[s.revealedCount - 1];
+    await rollTo(last.from, Promise.resolve(last.to));
+    syncTags(s.revealed, true);
+  } finally {
+    busy = false;
   }
 }
 
