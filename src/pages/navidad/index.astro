@@ -1,9 +1,21 @@
 ---
 import NavidadMessage from "../../components/navidad/navidad-message.astro";
+import { listParticipantNames } from "../../utils/navidad";
 
 export const prerender = false;
+
+// The draw: tonight, 1 Dec 2026 at 20:00 Bolivia time. The offset keeps it right in any time zone.
+const DRAW_AT = "2026-12-01T20:00:00-04:00";
+
+// Who takes part, shown under the countdown. Personal links are sent separately. If it fails, the page still loads without it.
+let people: string[] = [];
+try {
+  people = await listParticipantNames();
+} catch (err) {
+  console.error("[navidad] names:", err instanceof Error ? err.message : err);
+}
+
+Astro.response.headers.set("Cache-Control", "no-store");
 ---
 
-<NavidadMessage
-  text="Para entrar, usa tu enlace personal. Si no lo tienes, escríbele a los organizadores del intercambio de regalos 2026."
-/>
+<NavidadMessage drawAt={DRAW_AT} drawLabel="Hoy, 1 de diciembre · 20:00" people={people} />

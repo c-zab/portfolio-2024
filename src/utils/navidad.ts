@@ -92,6 +92,13 @@ async function listParticipants(): Promise<Participant[]> {
   return (data ?? []) as Participant[];
 }
 
+/** Names only, sorted, for the public /navidad entry page. Never tokens, houses or the draw. */
+export async function listParticipantNames(): Promise<string[]> {
+  const { data, error } = await supabaseAdmin.from("navidad_participants").select("name");
+  if (error) throw new Error(`navidad names: ${error.message}`);
+  return ((data ?? []) as { name: string }[]).map((p) => p.name).sort((a, b) => a.localeCompare(b, "es"));
+}
+
 export async function findByToken(token: string): Promise<Participant | null> {
   if (!isValidToken(token)) return null;
   const { data, error } = await supabaseAdmin

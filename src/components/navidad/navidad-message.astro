@@ -1,9 +1,21 @@
 ---
-/** Simple standalone page for /navidad without a valid personal link. */
+/**
+ * Simple standalone page for /navidad without a personal link.
+ *   - /navidad: countdown + participants, no card.
+ *   - invalid link / errors: just the card with `text`.
+ */
 interface Props {
-  text: string;
+  text?: string;
+  /** Shows "¡Se viene el sorteo!" with a live countdown to this moment (ISO date with offset). */
+  drawAt?: string;
+  /** Human label under the countdown, e.g. "Hoy · 20:00". */
+  drawLabel?: string;
+  /** Names of everyone taking part, shown as the same colored roster as the app. */
+  people?: string[];
 }
-const { text } = Astro.props;
+const { text, drawAt, drawLabel, people = [] } = Astro.props;
+// Same colors as the roster inside the app (navidad-client.ts).
+const PALETTE = ["#e63946", "#2a9d5c", "#f2c14e", "#3a86ff", "#ff6fb5", "#f4a261", "#8ac926", "#00b4d8"];
 ---
 
 <!doctype html>
@@ -58,13 +70,164 @@ const { text } = Astro.props;
         font-size: 18px;
         font-weight: 700;
       }
+      .soon {
+        margin: 0 0 6px;
+        font-family: "Mountains of Christmas", cursive;
+        font-size: clamp(30px, 6vw, 40px);
+        color: #fff8ec;
+      }
+      .countdown {
+        display: flex;
+        gap: 26px;
+        justify-content: center;
+        min-height: 60px;
+      }
+      .countdown :global(div) {
+        min-width: 54px;
+      }
+      .countdown :global(b) {
+        display: block;
+        font-size: 40px;
+        font-weight: 700;
+        line-height: 1.1;
+        color: #f2c14e;
+      }
+      .countdown :global(small) {
+        opacity: 0.75;
+        font-weight: 700;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .countdown :global(.live) {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 700;
+        color: #f2c14e;
+      }
+      .when {
+        margin: 10px 0 0;
+        font-size: 16px;
+        opacity: 0.85;
+      }
+      @media (max-width: 480px) {
+        .countdown {
+          gap: 16px;
+        }
+        .countdown :global(div) {
+          min-width: 0;
+        }
+        .countdown :global(b) {
+          font-size: 30px;
+        }
+        .countdown :global(small) {
+          font-size: 10px;
+        }
+      }
+      .who {
+        max-width: 560px;
+        margin: 28px auto 0;
+      }
+      .who h2 {
+        font-family: "Mountains of Christmas", cursive;
+        font-size: 30px;
+        margin: 0 0 4px;
+        color: #f2c14e;
+      }
+      .who .count {
+        margin: 0 0 14px;
+        font-size: 15px;
+        opacity: 0.8;
+      }
+      .nv-people {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+      .nv-person {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #fff8ec;
+        color: #1d2a24;
+        border-radius: 999px;
+        padding: 5px 12px 5px 5px;
+        font-weight: 700;
+        font-size: 15px;
+      }
+      .nv-ball {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--c);
+        box-shadow:
+          inset -3px -3px 0 rgba(0, 0, 0, 0.2),
+          inset 2px 2px 0 rgba(255, 255, 255, 0.35);
+      }
     </style>
   </head>
   <body class="nv-msg">
     <main>
       <h1>Familia Zabaleta</h1>
       <p class="sub">🎄 Intercambio de regalos · Navidad 2026 🎄</p>
-      <p class="card">🎁 {text}</p>
+      {text && <p class="card">🎁 {text}</p>}
+      {
+        drawAt && (
+          <section aria-labelledby="soon-title">
+            <h2 class="soon" id="soon-title">
+              ¡Se viene el sorteo! 🎁
+            </h2>
+            <div class="countdown" id="countdown" data-target={drawAt} aria-label="Cuenta regresiva para el sorteo" />
+            {drawLabel && <p class="when">{drawLabel}</p>}
+          </section>
+        )
+      }
+      {
+        people.length > 0 && (
+          <section class="who" aria-labelledby="who-title">
+            <h2 id="who-title">Los participantes 🎄</h2>
+            <p class="count">{people.length} personas en el intercambio</p>
+            <ul class="nv-people">
+              {people.map((name, i) => (
+                <li class="nv-person" style={`--c: ${PALETTE[i % PALETTE.length]}`}>
+                  <span class="nv-ball" aria-hidden="true" />
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }
     </main>
+    <script>
+      // Only does something on pages that render the countdown (/navidad).
+      const el = document.getElementById("countdown");
+      const target = el ? new Date(el.dataset.target ?? "").getTime() : NaN;
+      if (el && !Number.isNaN(target)) {
+        let timer = 0;
+        const tick = () => {
+          const ms = target - Date.now();
+          if (ms <= 0) {
+            el.innerHTML = '<p class="live">🎉 ¡El sorteo está en marcha! 🎉</p>';
+            clearInterval(timer);
+            return;
+          }
+          const days = Math.floor(ms / 864e5);
+          const parts: [number, string][] = [
+            ...(days > 0 ? ([[days, "días"]] as [number, string][]) : []),
+            [Math.floor(ms / 36e5) % 24, "horas"],
+            [Math.floor(ms / 6e4) % 60, "min"],
+            [Math.floor(ms / 1e3) % 60, "seg"],
+          ];
+          el.innerHTML = parts.map(([v, l]) => `<div><b>${v}</b><small>${l}</small></div>`).join("");
+        };
+        timer = window.setInterval(tick, 1000);
+        tick();
+      }
+    </script>
   </body>
 </html>
